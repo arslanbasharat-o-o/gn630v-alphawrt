@@ -240,7 +240,7 @@ const STEPS = {
 			];
 			return [
 				h('div', { class: 'space-y-3' },
-					card('pihole', '1', lowMem ? 'Yes, turn on Pi-hole' : 'Yes, turn on Pi-hole (Recommended)',
+					card('pihole', '1', 'Yes, turn on Pi-hole',
 						lowMem ? 'Blocks ads and malicious domains for your devices. This box has little memory: Pi-hole uses a good share of it.' : 'Blocks ads and malicious domains automatically across all your devices using Hagezi blocklists.',
 						!lowMem && h('span', { class: 'badge badge-soft badge-primary badge-sm' }, 'Recommended')),
 					card('pihole', '0', 'No, use standard DNS',
@@ -821,10 +821,8 @@ const PAGE_SKIP = [ 'welcome', 'password', 'fibre', 'finish' ];
 const sections = () => visible().filter(id => !PAGE_SKIP.includes(id));
 
 function drawPage() {
-	root.replaceChildren(h('div', { class: 'space-y-6' },
-		h('div', {},
-			heading('Quick Setup'),
-			h('p', { class: 'mt-2 opacity-80' }, 'Change what you need, then save. Everything is applied together.')),
+	root.replaceChildren(h('div', { class: 'space-y-5' },
+		heading('Quick Setup'),
 		sections().map(id => {
 			const s = STEPS[id];
 			return h('section', { id: `setup-${id}`, class: 'card bg-base-100 border border-base-300' }, h('div', { class: 'card-body p-5' },
@@ -833,7 +831,7 @@ function drawPage() {
 				h('div', {}, s.body()),
 				err && cur == id && h('div', { role: 'alert', class: 'alert alert-soft alert-error text-sm mt-2' }, icon('bad', 'size-5'), err)));
 		}),
-		tzShown() && sw(tzLabel(), 'tz'),
+		tzShown() && h('section', { class: 'card bg-base-100 border border-base-300' }, h('div', { class: 'card-body px-5 py-3.5' }, sw(tzLabel(), 'tz'))),
 		d.mode == 'ap' ? apNote() : was.mode != 'ap' && note('alert-info', 'info', `Saving applies everything with a safety net: if this page can’t reach the box afterwards, the old settings come back by themselves within ${SETUP_TIMEOUT} seconds.`),
 		h('div', { class: 'sticky bottom-16 lg:bottom-0 lg:static -mx-4 px-4 py-3 bg-base-200 lg:bg-transparent lg:mx-0 lg:px-0 flex lg:justify-end' },
 			h('button', { type: 'button', class: 'btn btn-primary flex-1 lg:flex-none lg:px-8', onclick: savePage }, 'Save and apply'))));
