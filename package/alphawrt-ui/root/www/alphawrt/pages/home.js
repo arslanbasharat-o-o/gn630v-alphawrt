@@ -6,10 +6,10 @@
  * links. CPU, memory and box details live on System, fibre detail on Fibre.
  * Read-only; refreshed every 5 s.
  */
-import { h, icon, badge, alert, rows, card, fmtTime, portName, MODES } from '../lib/ui.js';
+import { h, icon, badge, alert, rows, card, heading, fmtTime, portName, MODES } from '../lib/ui.js';
 import { maybe, uci, list, noPassword, hintName, cabled } from '../lib/rpc.js';
 import { update } from '../lib/update.js';
-import { online } from '../lib/online.js';
+import { online, devRates, busy } from '../lib/online.js';
 import { save } from '../lib/apply.js';
 import line from '../lib/line.js';
 import { trafficChart, mbps } from '../lib/chart.js';
@@ -66,14 +66,12 @@ export default {
 
 		const banner = h('div', { class: 'space-y-3' }), traffic = this.traffic(), cards = h('div', { class: 'grid gap-4 md:grid-cols-2' }), foot = h('div');
 		main.append(
-			h('div', { class: 'flex items-center justify-between gap-4' },
-				h('h1', { class: 'text-2xl font-bold' }, 'Home'),
-				h('a', { href: SETUP, class: 'hidden lg:inline-flex btn btn-sm btn-ghost text-primary' }, icon('wand'), 'Quick Setup')),
+			heading('Home', h('a', { href: SETUP, class: 'hidden lg:inline-flex btn btn-sm btn-ghost text-primary' }, icon('wand'), 'Quick Setup')),
 			banner, traffic.el, cards, foot);
 
 		const tick = async () => {
 			const [ mode, port ] = line.mode();
-			const wifiIfaces = uci.sections('wireless', 'wifi-iface');
+			const wifiIfaces = uci.sections('wireless', 'wifi-iface').filter(w => w['.name'] != 'alphawrt_bh' && w['.name'] != 'alphawrt_bhsta');
 			const [ st, ln, ifaces, leases, wstatus, sys, pon, dev, pi, hb ] = await Promise.all([
 				maybe('alphawrt.fibre', 'status').then(r => r.status || {}),
 				line.load(),
@@ -94,8 +92,7 @@ export default {
 					if (i.ifname) ifname[i.section] = i.ifname;
 			const assoc = await Promise.all(wifiIfaces.map(w => ifname[w['.name']]
 				? maybe('iwinfo', 'assoclist', { device: ifname[w['.name']] }).then(r => r.results || []) : []));
-			/* not the mesh backhaul: its stations are other access points' radios, not devices */
-			const wifiMacs = new Set(assoc.filter((_, i) => wifiIfaces[i]['.name'] != 'alphawrt_bh').flat().map(a => a.mac.toLowerCase()));
+			const wifiMacs = new Set(assoc.flat().map(a => a.mac.toLowerCase()));
 
 			/* telemetry can be missing in a single poll: keep the last reading */
 			if (st.bosa_rx_power_nw != null) rx = st.bosa_rx_power_nw;
@@ -119,14 +116,18 @@ export default {
 				return;
 			}
 			/* the devices that are on, those on access points too: what the Devices page counts */
-			let devs = [], asks = [];
+			let devs = [], asks = [], rateMap = {};
 			if (mode != 'bridge') {
 				const mesh = await maybe('alphawrt.mesh', 'status', {}, {});
 				asks = mesh.pending || [];
 				for (const a of mesh.aps || []) if (a.online) for (const c of a.clients || []) wifiMacs.add(c.mac.toLowerCase());
 				const on = online(now, mesh, wifiMacs, hb);
-				/* a device can hold two leases: one row per MAC */
-				devs = [ ...new Map(leases.map(l => [ String(l.macaddr).toUpperCase(), l ])).values(), ...await this.unleased(leases, wifiMacs, now) ].filter(l => on(String(l.macaddr), l.ipaddr));
+				rateMap = devRates(now, mesh);
+				/* one row per MAC, busiest first like Devices */
+				devs = [ ...new Map(leases.map(l => [ String(l.macaddr).toUpperCase(), l ])).values(), ...await this.unleased(leases, wifiMacs, now) ]
+					.filter(l => on(String(l.macaddr), l.ipaddr))
+					.sort((a, b) => busy(rateMap[String(b.macaddr).toUpperCase()]) - busy(rateMap[String(a.macaddr).toUpperCase()])
+						|| !a.hostname - !b.hostname || (a.hostname || '').localeCompare(b.hostname || ''));
 			}
 			/* one notice at most: a moved LAN first, then an open box, then the serial number (Fibre shows it too) */
 			const sn = line.serialWarning(pon, mode);
@@ -134,7 +135,7 @@ export default {
 				this.lanMoved() || this.unsafe(open, wifiIfaces) || (asks.length ? alert('warn', `${asks[0].name || 'An AlphaWRT box'} wants to join`, 'Is it yours? Let it in on the Mesh page.', h('a', { href: '#/mesh', class: 'btn btn-sm btn-warning' }, 'Open Mesh')) : v.level == 'ok' && sn ? alert('warn', sn.title, 'The ISP can block a box it doesn’t recognise.', setupLink()) : ''));
 			cards.replaceChildren(...[
 				wifiIfaces.length > 0 && this.wifi(mode, wifiIfaces, assoc),
-				this.devices(mode, port, devs, wifiMacs)
+				this.devices(mode, port, devs, wifiMacs, rateMap)
 			].filter(Boolean));
 			foot.replaceChildren(this.links(mode, board, sys, pi, fresh));
 		};
@@ -142,60 +143,56 @@ export default {
 		return tick;
 	},
 
-	/*
-	 * Internet traffic: 24 h (one point a minute from the box, drawn as
-	 * 5-minute averages) or live (the 5 s refresh, last 5 minutes, kept in
-	 * the page). Who uses it is on the Devices page.
-	 */
 	traffic() {
 		const LIVE = 60;
-		let view = '24h', hover = false, live = [], hist = { step: 60, points: [] }, n = 0, wan = null;
-		const chart = h('div'), head = h('div', { class: 'flex flex-wrap items-center gap-x-4 gap-y-1' });
+		let view = '24h', hover = false, live = [], hist = { step: 60, points: [] }, n = 0, wan = null, warm = false;
+		const chart = h('div'), head = h('div', { class: 'flex flex-wrap items-center gap-x-4 gap-y-2' });
 		const el = h('section', { class: 'card bg-base-100 border border-base-300 hidden' }, h('div', { class: 'card-body p-5 gap-1' }, head, chart));
 		chart.addEventListener('pointerenter', () => { hover = true; });
 		chart.addEventListener('pointerleave', () => { hover = false; });
 		const pick = (id, label) => h('button', { type: 'button', class: `btn btn-xs join-item ${view == id ? 'btn-active' : 'btn-ghost'}`,
-			'aria-pressed': String(view == id), onclick: () => { view = id; draw(); } }, label);
+			'aria-pressed': String(view == id), onclick: () => { view = id; draw(); if (view == 'live' && live.length < 2) tick(line.mode()[0]); } }, label);
 		const draw = () => {
 			const t = Date.now() / 1000;
 			head.replaceChildren(
-				h('h2', { class: 'font-bold' }, 'Internet traffic'),
+				h('h2', { class: 'text-base font-semibold' }, 'Internet traffic'),
 				h('span', { class: 'flex gap-3 text-sm tabular-nums' },
 					h('span', { class: 'text-primary font-medium' }, '↓ ', mbps(wan?.[0])), h('span', { class: 'opacity-70' }, '↑ ', mbps(wan?.[1]))),
 				h('span', { class: 'flex-1' }),
 				h('a', { href: '#/devices', class: 'link link-hover text-sm text-primary' }, 'Who’s using it'),
 				h('div', { class: 'join' }, pick('24h', '24 h'), pick('live', 'Live')));
 			chart.replaceChildren(view == 'live'
-				? trafficChart(live, 5, { from: t - LIVE * 5, to: t })
+				? (live.length ? trafficChart(live, 5, { from: t - LIVE * 5, to: t, dot: true })
+					: h('p', { class: 'text-sm opacity-70 py-8 text-center' }, 'Collecting live samples…'))
 				: hist.points.length < 2 ? h('p', { class: 'text-sm opacity-70 py-8 text-center' }, 'The 24 h graph fills in a point a minute from when the box started.')
-				: trafficChart(hist.points, hist.step, { from: Math.max(hist.points[0][0], t - 86400), to: t, avg: 300 }));
+				: trafficChart(hist.points, hist.step, { from: Math.max(hist.points[0][0], t - 86400), to: t, avg: 300, live: wan, dot: !!wan }));
 		};
 		const tick = async mode => {
-			/* no internet of its own in bridge and AP modes (the main box's Mesh page has each AP's traffic) */
 			if (mode == 'bridge' || mode == 'ap') return {};
 			const r = await maybe('alphawrt.traffic', 'now', {}, null);
 			if (!r) return {};
 			el.classList.remove('hidden');
-			if (n++ % 12 == 0) hist = await maybe('alphawrt.traffic', 'history', {}, hist);
+			if (n++ % 6 == 0) hist = await maybe('alphawrt.traffic', 'history', {}, hist);
 			wan = r.wan;
-			if (wan) live = [ ...live, [ Date.now() / 1000, ...wan ] ].slice(-LIVE);
-			/* don't pull the chart from under the pointer */
+			if (r.ring?.length) live = r.ring;
+			else if (wan) live = [ ...live, [ Date.now() / 1000, ...wan ] ].slice(-LIVE);
+			if (!wan && !warm && (warm = true)) setTimeout(() => el.isConnected && tick(line.mode()[0]), 900);
 			if (!hover) draw();
 			return r;
 		};
 		return { el, tick };
 	},
 
-	/* the quiet line under the tiles: mode, ad blocking, firmware, address */
+	/* summary strip under the tiles: mode, ad blocking, firmware, address */
 	links(mode, board, sys, pi, fresh) {
 		const lan = String(uci.get('network', 'lan', 'ipaddr') || '').split('/')[0];
 		const ad = !pi ? null : !pi.enabled ? 'Off' : pi.updating ? 'Updating lists' : pi.blocking == 'enabled' ? 'On'
 			: pi.blocking == 'disabled' ? (pi.timer ? `Paused (${fmtTime(pi.timer)})` : 'Paused') : 'Not running';
-		const item = (label, value, href) => h('a', { href, class: 'link link-hover whitespace-nowrap' }, h('span', { class: 'opacity-60' }, label, ' '), value);
-		return h('p', { class: 'flex flex-wrap gap-x-6 gap-y-2 text-sm px-1' },
+		const item = (label, value, href) => h('a', { href, class: 'link link-hover whitespace-nowrap tabular-nums' }, h('span', { class: 'opacity-60' }, label, ' '), value);
+		return h('div', { class: 'aw-well flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm' },
 			item('Mode', MODES[mode] || mode, '#/setup'),
 			ad && item('Ad blocking', ad, '#/pihole'),
-			item('Firmware', [ board.release?.description?.replace(/ r\d+.*$/, '') || '—', fresh && h('b', { class: 'text-primary' }, ` · ${fresh.version} is out`) ], '#/system'),
+			item('Firmware', [ board.release?.description?.replace(/ r\d+.*$/, '') || '—', fresh && h('b', { class: 'text-primary font-medium' }, ` · ${fresh.version} is out`) ], '#/system'),
 			sys.uptime && item('Up for', fmtTime(sys.uptime), '#/system'),
 			mode != 'bridge' && lan && mode != 'ap' && item('Box address', lan, '#/network'));
 	},
@@ -285,14 +282,14 @@ export default {
 			].filter(Boolean).map(([ k, val ]) => h('span', {}, h('span', { class: 'opacity-60' }, k, ' '), val)),
 			h('a', { href: '#/fibre', class: 'ml-auto link link-hover opacity-70' }, 'Fibre details')) : null;
 
-		return h('section', { class: 'card bg-base-100 border border-base-300' }, h('div', { class: 'card-body p-5 gap-3' },
+		return h('section', { class: 'card bg-base-100 border border-base-300' }, h('div', { class: 'card-body p-5 gap-3.5' },
 			h('div', { class: 'flex flex-wrap items-center gap-x-3 gap-y-1' },
 				h('span', { class: `size-2.5 rounded-full shrink-0 ${level == 'ok' ? 'bg-success' : level == 'bad' ? 'bg-error' : 'bg-warning'}`, 'aria-hidden': 'true' }),
 				h('h2', { class: `text-lg font-semibold ${level == 'bad' ? 'text-error' : ''}` }, title),
 				sub && h('span', { class: 'text-sm opacity-60' }, sub),
 				h('span', { class: 'flex-1' }), action),
-			text && h('p', { class: 'text-sm opacity-80 -mt-2' }, text),
-			lines.length > 0 && h('ul', { class: 'divide-y divide-base-300 -my-1' }, lines),
+			text && h('p', { class: 'text-sm opacity-80' }, text),
+			lines.length > 0 && h('ul', { class: 'divide-y divide-base-300' }, lines),
 			fibre));
 	},
 
@@ -322,20 +319,20 @@ export default {
 			ipaddr: (hints[m]?.ipaddrs || [])[0] || '' }));
 	},
 
-	devices(mode, port, leases, wifiMacs) {
+	devices(mode, port, leases, wifiMacs, rateMap = {}) {
 		if (mode == 'bridge')
 			return card('devices', 'Devices', null, h('p', { class: 'text-sm opacity-70' }, `Your devices are on your own router. Only the router on ${portName(port)} talks to this box.`), null);
 		/* a mesh access point hands out no addresses, so it has no leases to count */
 		return card('devices', 'Devices', null,
 			h('div', {},
-				h('div', { class: 'flex items-baseline gap-2 mb-3' }, h('span', { class: 'text-4xl font-bold' }, mode == 'ap' ? wifiMacs.size : leases.length),
-					h('span', { class: 'opacity-70' }, mode == 'ap' ? 'on this box’s Wi-Fi' : 'connected')),
-				h('ul', {}, leases.slice(0, 3).map(l => {
-					const wifi = wifiMacs.has(String(l.macaddr).toLowerCase());
-					return h('li', { class: 'flex items-center gap-3 py-2 border-b border-base-300 last:border-b-0' },
+				h('div', { class: 'flex items-baseline gap-2 mb-3' }, h('span', { class: 'text-3xl font-semibold tabular-nums' }, mode == 'ap' ? wifiMacs.size : leases.length),
+					h('span', { class: 'text-sm opacity-70' }, mode == 'ap' ? 'on this box’s Wi-Fi' : 'connected')),
+				h('ul', { class: 'divide-y divide-base-300' }, leases.slice(0, 4).map(l => {
+					const m = String(l.macaddr), wifi = wifiMacs.has(m.toLowerCase()), r = rateMap[m.toUpperCase()];
+					return h('li', { class: 'flex items-center gap-3 py-2 text-sm' },
 						h('span', { class: 'opacity-60', title: wifi ? 'Wi-Fi' : 'Cable' }, icon(wifi ? 'wifi' : 'cable', 'size-4')),
 						h('span', { class: 'flex-1 min-w-0 truncate font-medium' }, l.hostname || 'Unnamed device'),
-						h('span', { class: 'text-sm opacity-60 tabular-nums' }, l.ipaddr));
+						h('span', { class: `text-sm tabular-nums whitespace-nowrap ${busy(r) ? 'text-primary font-medium' : 'opacity-60'}` }, busy(r) ? `↓ ${mbps(r[0])}` : l.ipaddr));
 				}))),
 			[ 'All devices', '#/devices' ]);
 	}

@@ -11,6 +11,14 @@ How this file is kept:
 
 ## Unreleased
 
+### Fixed
+- **Live traffic graph and per-client rates in Router mode:** DSA interface traversal stops above the switch conduit so Ethernet WAN (`lan1`) and client byte rates are counted accurately, buffered live samples populate immediately, `ethtool` counter matching handles prefixed NIC keys (`eth-mac-OctetsReceivedOK`), and mesh backhaul interfaces (`bh*`) stay excluded from wired client ports.
+- **CPU load indicators in Simple UI and LuCI:** fast follow-up sampling populates per-core percentages right after opening System or LuCI Status without waiting for a second 5-second poll, and LuCI's Fibre widget notes Router/AP mode cleanly.
+- **LuCI navigation and tabs:** keep top nav items single-line on medium viewports and allow interface bandwidth tabs to wrap cleanly.
+
+### Changed
+- **Simple UI & LuCI design revamp:** aligned surface palette, borders, radii, and spacing cleanly; equalized card row heights and footer action alignment across multi-card layouts (including System, Wi-Fi, Network, Home lab, and VPN); and trimmed redundant page and card subtitles while keeping layout within the 128 KB budget.
+
 ## 0.7.4 (2026-12-27)
 
 ### Fixed

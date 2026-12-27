@@ -8,7 +8,7 @@
  * The password and fibre identity are applied at their own steps, the rest at
  * the end with rollback. A box that undid it: the page offers to apply without.
  */
-import { h, icon, rows, field, toggle, choice, modal, busy, toast } from '../lib/ui.js';
+import { h, icon, rows, field, toggle, choice, modal, busy, toast, heading, gwError } from '../lib/ui.js';
 import { call, maybe, uci, list, noPassword as hasNoPassword, sessionId, limit } from '../lib/rpc.js';
 import { save, awaitReconnect } from '../lib/apply.js';
 import line from '../lib/line.js';
@@ -113,9 +113,6 @@ function routerPick() {
 			? 'Devices that asked this box for an address on that port. Pick your router so only it gets the public address, even if a laptop is plugged in too. A laptop on that port then gets a 192.168.100.x address and opens this box at 192.168.100.1.'
 			: 'No device has asked on that port yet. Plug your router in, then come back here to pick it.') ];
 }
-/* bridge mode: the main router's address next to the box's 192.168.100.1 (issues/0008) */
-const gwError = v => /^192\.168\.100\.(\d{1,3})$/.test(v) && +v.split('.')[3] > 1 && +v.split('.')[3] < 255 ? null
-	: 'Enter your router’s address on the 192.168.100.x network (2 to 254), for example 192.168.100.2.';
 /* bridge mode with the box's Wi-Fi kept on: its devices reach the internet through the router (issues/0033) */
 const wifiPath = () => d.mode == 'bridge' && d.wifi_keep && !!d.pihole_gw && !gwError(d.pihole_gw);
 
@@ -826,7 +823,7 @@ const sections = () => visible().filter(id => !PAGE_SKIP.includes(id));
 function drawPage() {
 	root.replaceChildren(h('div', { class: 'space-y-6' },
 		h('div', {},
-			h('h1', { class: 'text-2xl font-bold leading-tight' }, 'Quick Setup'),
+			heading('Quick Setup'),
 			h('p', { class: 'mt-2 opacity-80' }, 'Change what you need, then save. Everything is applied together.')),
 		sections().map(id => {
 			const s = STEPS[id];

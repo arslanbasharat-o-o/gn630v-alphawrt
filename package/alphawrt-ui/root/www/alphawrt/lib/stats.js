@@ -12,12 +12,12 @@ import { maybe } from './rpc.js';
 const bar = (label, v) => h('div', { class: 'flex items-center gap-3' },
 	h('span', { class: 'w-20 text-sm opacity-70' }, label),
 	h('progress', { class: 'progress progress-primary flex-1', value: v ?? 0, max: 100 }),
-	h('span', { class: 'w-12 text-right text-sm tabular-nums' }, v == null ? '…' : `${v}%`));
+	h('span', { class: 'w-12 text-right text-sm font-medium tabular-nums' }, v == null ? '…' : `${v}%`));
 
 /* head: rows shown before the usage rows; uptime: false when the page shows it elsewhere */
 export function usage(head = [], { uptime = true } = {}) {
 	const el = h('div');
-	let prev = null;
+	let prev = null, fast = false;
 	const tick = async () => {
 		const [ info, cpu ] = await Promise.all([ maybe('system', 'info'), maybe('alphawrt', 'cpu').then(r => r.cpu || []) ]);
 		const pct = prev && cpu.length == prev.length ? cpu.map(([ b, t ], i) => Math.max(0, Math.min(100, Math.round((b - prev[i][0]) / ((t - prev[i][1]) || 1) * 100)))) : null;
@@ -32,6 +32,7 @@ export function usage(head = [], { uptime = true } = {}) {
 				info.load && [ 'Load (1, 5, 15 min)', info.load.map(l => (l / 65536).toFixed(2)).join(' · ') ],
 				uptime && info.uptime && [ 'Up for', fmtTime(info.uptime) ]
 			])));
+		if (!pct && !fast && cpu.length > 1 && (fast = true)) setTimeout(() => el.isConnected && tick(), 350);
 	};
 	return { el, tick };
 }

@@ -6,9 +6,9 @@
  * side-session notes ws4-homelab-contract.md). Services and SSH apply at
  * once through the backend; the rest is plain uci with rollback.
  */
-import { h, card, field, toggle, choice, modal, toast, redraw } from '../lib/ui.js';
+import { h, icon, card, field, toggle, choice, modal, toast, heading } from '../lib/ui.js';
 import { call, maybe, uci, ip4Ok } from '../lib/rpc.js';
-import { save } from '../lib/apply.js';
+import { apply } from '../lib/apply.js';
 
 const ROUTER_ONLY = () => h('p', { class: 'text-sm opacity-70' }, 'Only in router mode. In bridge mode your own router does this.');
 const portOk = p => /^\d{1,5}(-\d{1,5})?$/.test(p) && p.split('-').every(n => +n > 0 && +n < 65536);
@@ -26,10 +26,8 @@ export default {
 			uci.load('system')
 		]);
 		const bridge = st.mode == 'bridge';
-		main.append(h('h1', { class: 'text-2xl font-bold' }, 'Home lab'),
-			h('p', { class: 'text-sm opacity-70' }, 'Extras for tinkerers. Dynamic DNS, site-to-site WireGuard and VLANs are in ',
-				h('a', { href: '/cgi-bin/luci/', class: 'link link-primary' }, 'Advanced settings'), '.'),
-			h('div', { class: 'grid gap-4 lg:grid-cols-2 items-start' },
+		main.append(heading('Home lab', h('a', { href: '/cgi-bin/luci/', class: 'btn btn-sm btn-ghost text-primary' }, 'Advanced settings', icon('external', 'size-4'))),
+			h('div', { class: 'grid gap-4 lg:grid-cols-2' },
 				this.services(st, bridge),
 				this.ssh(st),
 				this.syslog()));
@@ -53,11 +51,10 @@ export default {
 		};
 		const maps = st.upnp_maps || [];
 		return card('system', 'Services', null, h('div', { class: 'space-y-2' },
-			item('metrics', 'Metrics (Prometheus)', [ 'Fibre readings (Rx/Tx dBm, optics temperature, line errors) for Prometheus. Scrape ',
-				h('code', { class: 'text-xs break-all' }, s.metrics?.url || ''), ' from your LAN.' ]),
-			item('iperf3', 'iperf3 server', `Test your LAN or Wi-Fi speed against the box: iperf3 -c <box>${s.iperf3?.port && s.iperf3.port != 5201 ? ` -p ${s.iperf3.port}` : ''}. It measures the box’s CPU, not your fibre.`),
-			item('upnp', 'UPnP and NAT-PMP', 'Lets games and apps open ports by themselves. Off is safer.', true),
-			item('ntp', 'Time server for your network', 'Devices on your LAN can set their clocks from this box.', true),
+			item('metrics', 'Metrics (Prometheus)', [ 'Scrape optics and line metrics at ', h('code', { class: 'text-xs break-all' }, s.metrics?.url || ''), '.' ]),
+			item('iperf3', 'iperf3 server', `Benchmark LAN/Wi-Fi to this box: iperf3 -c <box>${s.iperf3?.port && s.iperf3.port != 5201 ? ` -p ${s.iperf3.port}` : ''}.`),
+			item('upnp', 'UPnP and NAT-PMP', 'Automatic port forwarding for apps and consoles.', true),
+			item('ntp', 'Time server for your network', 'Local NTP clock for LAN devices.', true),
 			bridge && ROUTER_ONLY(),
 			maps.length > 0 && h('div', { class: 'mt-2' }, h('div', { class: 'text-sm font-medium mb-1' }, 'Ports opened by UPnP'),
 				h('ul', { class: 'text-sm opacity-80' }, maps.map(m => h('li', {}, `${m.desc || 'App'}: ${m.proto} ${m.ext_port} → ${m.int_addr}:${m.int_port}`))))));
@@ -71,11 +68,14 @@ export default {
 			const a = ip.input.value.trim();
 			if (a && !ip4Ok(a)) return toast('warn', 'Enter an address like 192.168.1.10, or leave it empty.');
 			if (!portOk(port.input.value.trim())) return toast('warn', 'The port is a number from 1 to 65535.');
-			await this.apply(a ? [ [ 'set', 'system', sys['.name'], { log_ip: a, log_port: port.input.value.trim(), log_proto: proto.input.value } ] ]
+			await apply(a ? [ [ 'set', 'system', sys['.name'], { log_ip: a, log_port: port.input.value.trim(), log_proto: proto.input.value } ] ]
 				: [ [ 'unset', 'system', sys['.name'], 'log_ip' ] ], a ? 'Remote log on.' : 'Remote log off.');
 		};
-		return card('system', 'Remote log', null, h('div', {}, ip, h('div', { class: 'grid grid-cols-2 gap-3' }, port, proto),
-			h('div', { class: 'card-actions justify-end mt-3' }, h('button', { class: 'btn btn-sm btn-primary', onclick: go }, 'Save'))));
+		const c = card('system', 'Remote log', null, h('div', {},
+			h('div', { class: 'grid gap-3 sm:grid-cols-3' }, ip, port, proto),
+			h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-sm btn-primary', onclick: go }, 'Save'))));
+		c.classList.add('lg:col-span-2');
+		return c;
 	},
 
 	ssh(st) {
@@ -101,12 +101,5 @@ export default {
 					if (await confirmDelete('this key')) send(keys.filter((x, j) => j != i).map(x => x.key), ssh.password_auth, 'Key removed.');
 				} }, 'Remove'))) : h('li', { class: 'text-sm opacity-70 py-2' }, 'No keys yet.')),
 			h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-sm btn-primary', onclick: add }, 'Add key'))));
-	},
-
-	async apply(ops, done) {
-		const ok = await save(ops).catch(e => { toast('bad', e.message); return null; });
-		if (ok == null) return;
-		toast(ok ? 'ok' : 'warn', ok ? done : 'The box didn’t confirm the change, so it was undone.');
-		redraw();
 	}
 };

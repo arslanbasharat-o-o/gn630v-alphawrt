@@ -8,9 +8,10 @@
  * alphawrt/fibre.js. With alphawrt-cwmp installed, an ISP management
  * (TR-069) card: status, the refused ISP requests, and its settings.
  */
-import { h, icon, alert, badge, rows, card, field, toggle, toast, fmtTime, portName, MODES, more } from '../lib/ui.js';
+import { h, icon, alert, badge, rows, card, field, toggle, toast, heading, fmtTime, portName, MODES, more } from '../lib/ui.js';
+import { plot } from '../lib/chart.js';
 import { maybe, uci, boxNow } from '../lib/rpc.js';
-import { save } from '../lib/apply.js';
+import { save, UNDONE } from '../lib/apply.js';
 import line from '../lib/line.js';
 import { topology } from '../lib/topology.js';
 import { download } from '../lib/report.js';
@@ -64,15 +65,12 @@ function chart(ln, val, fmt, limit, H = 110) {
 		d += (i - last > 1 ? 'M' : 'L') + X(k[3]) + ',' + Y(k[0] / k[1]);
 		last = i;
 	});
-	const svg = h('div', { class: 'border-l border-b border-base-content/25', style: `height:${H}px` });
-	svg.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="block w-full h-full" role="img" aria-label="Last 24 hours">` +
+	const svg = h('div', { style: `height:${H}px` });
+	svg.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="block w-full h-full overflow-visible" role="img" aria-label="Last 24 hours">` +
+		`<g stroke="currentColor" vector-effect="non-scaling-stroke"><path d="M0,${Y(hi)}H${W}M0,${Y((lo + hi) / 2)}H${W}" stroke-opacity=".08" stroke-dasharray="3 4"/><path d="M0,${H}H${W}" stroke-opacity=".14"/></g>` +
 		(limit != null && limit >= lo && limit <= hi ? `<line x1="0" y1="${Y(limit)}" x2="${W}" y2="${Y(limit)}" stroke="var(--color-error)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : '') +
-		marks + `<path d="${d}" fill="none" stroke="var(--color-primary)" stroke-width="1.75" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
-	const time = new Date(x0 * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-	return h('div', { class: 'grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs tabular-nums' },
-		h('div', { class: 'flex flex-col justify-between text-right opacity-60 whitespace-nowrap' }, h('span', {}, fmt(hi)), h('span', {}, fmt(lo))),
-		svg, h('span', {}),
-		h('div', { class: 'flex justify-between opacity-60' }, h('span', {}, time), h('span', {}, 'now')));
+		marks + `<path d="${d}" fill="none" stroke="var(--color-primary)" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+	return plot([ fmt(hi), fmt(lo) ], svg, x0);
 }
 
 function range(ln, col, fmt) {
@@ -103,9 +101,7 @@ export default {
 		const fold = more('fibre', 'Line errors, events and ISP management'), detail = h('div', { class: 'lg:col-span-2' }), log = h('div', { class: 'lg:col-span-2' });
 		let logged = null;
 		fold.body.append(detail, log, acs);
-		main.append(h('div', { class: 'flex items-center justify-between gap-4' },
-			h('h1', { class: 'text-2xl font-bold' }, 'Fibre'),
-			h('button', { class: 'btn btn-sm btn-ghost', onclick: download }, 'Download report')), body, fold);
+		main.append(heading('Fibre', h('button', { class: 'btn btn-sm btn-ghost', onclick: download }, 'Download report')), body, fold);
 
 		const tick = async () => {
 			const [ mode, port ] = line.mode();
@@ -122,11 +118,13 @@ export default {
 			const net = mode == 'bridge' ? `On ${portName(port)}, dials the Internet`
 				: `Wi-Fi ${Object.values(radios).some(r => r.up) ? 'on' : 'off'}`;
 			const sn = line.serialWarning(pon, mode);
+			const reg = this.registration(st, pon);
+			reg.classList.add('lg:col-span-2');
 			body.replaceChildren(topo?.optics ? card('fibre', 'Your fibre line', null, topology(topo, ln, wanUp, net)) : '',
 				alert(v.level, v.title, v.text),
 				sn ? alert('warn', sn.title, sn.text, h('a', { href: '#/setup', class: 'btn btn-sm btn-warning mt-2' }, 'Open Quick Setup')) : '',
-				this.rxChart(ln), h('div', { class: 'grid gap-4 lg:grid-cols-2 items-start' },
-				h('div', { class: 'space-y-4' }, this.light(st, ln), this.registration(st, pon)), this.internet(mode, port, ln, wan, wanUp)));
+				this.rxChart(ln), h('div', { class: 'grid gap-4 lg:grid-cols-2' },
+				this.light(st, ln), this.internet(mode, port, ln, wan, wanUp), reg));
 			detail.replaceChildren(this.errors(st, ln));
 			/* only when there is something new: a redraw loses the scroll position and the selection */
 			if (logged != ln.events.join('\n')) { logged = ln.events.join('\n'); log.replaceChildren(this.events(ln)); }
@@ -160,7 +158,7 @@ export default {
 			btn.disabled = true;
 			try {
 				if (!await save([ [ 'set', 'cwmp', 'main', set ], ...ops ], { what: 'Saving ISP management' }))
-					toast('warn', 'The box didn’t confirm the change, so it was undone.');
+					toast('warn', UNDONE);
 				else {
 					await uci.load('cwmp');
 					toast('ok', 'ISP management saved.');
@@ -196,7 +194,7 @@ export default {
 			if (listed == JSON.stringify(ref)) return;
 			listed = JSON.stringify(ref);
 			refused.replaceChildren(ref.length ? h('div', {}, h('p', { class: 'text-sm font-medium mb-1' }, 'What the ISP tried to change (all refused)'),
-					h('ul', { class: 'text-xs space-y-1 max-h-60 overflow-y-auto bg-base-200 rounded-box p-3' }, ref.slice().reverse().map(r =>
+					h('ul', { class: 'aw-well text-xs space-y-1 max-h-60 overflow-y-auto p-3' }, ref.slice().reverse().map(r =>
 						h('li', {}, h('span', { class: 'opacity-60 tabular-nums' }, new Date(r.time * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })), ' ',
 							h('span', { class: 'font-medium' }, ASKED[r.method] || r.method),
 							r.params?.length ? h('span', { class: 'block font-mono opacity-70 break-all' }, r.params.map(shortName).join(', ')) : '')))) : '');
@@ -255,7 +253,7 @@ export default {
 			[ 'Delay to the ISP', lastRow[COL.ping] != null ? `${lastRow[COL.ping]} ms, ${lastRow[COL.loss] || 0}% lost` : '—' ],
 			[ 'Delay over 24 h', pings.length ? `average ${Math.round(pings.reduce((a, b) => a + b, 0) / pings.length)} ms, worst ${Math.max(...pings)} ms` : '—' ]
 		]), chart(ln, r => r[COL.loss] == 100 ? NaN : r[COL.ping], y => `${Math.round(y)} ms`),
-			logins.length > 0 && h('pre', { class: 'text-xs whitespace-pre-wrap bg-base-200 rounded-box p-3' }, logins.slice(-10).reverse().join('\n')),
+			logins.length > 0 && h('pre', { class: 'aw-well text-xs whitespace-pre-wrap p-3' }, logins.slice(-10).reverse().join('\n')),
 			note('A ping to the ISP’s gateway every minute. Red: no reply. Below: logins and drops, last 24 h.')));
 	},
 
@@ -279,7 +277,7 @@ export default {
 
 	events(ln) {
 		return card('system', 'Events', null, h('div', {}, ln.events.length
-			? h('pre', { class: 'text-xs whitespace-pre-wrap max-h-80 overflow-y-auto bg-base-200 rounded-box p-3' }, ln.events.slice(-50).reverse().join('\n'))
+			? h('pre', { class: 'aw-well text-xs whitespace-pre-wrap max-h-80 overflow-y-auto p-3' }, ln.events.slice(-50).reverse().join('\n'))
 			: h('p', { class: 'text-sm opacity-70' }, 'Nothing logged yet.'), note('The latest events, kept across restarts.')));
 	}
 };

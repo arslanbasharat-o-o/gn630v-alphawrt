@@ -8,18 +8,13 @@
  * "Add access point" opens the same 120 s pairing window as holding WPS 5 s.
  * Backend: rpcd alphawrt.mesh (alphawrt-mesh package), refreshed every 5 s.
  */
-import { h, icon, badge, alert, rows, card, toast, modal, toggle, portName, redraw } from '../lib/ui.js';
+import { h, icon, badge, alert, rows, card, toast, modal, toggle, portName, redraw, heading, BAND } from '../lib/ui.js';
 import { call, maybe, hintName, boxNow } from '../lib/rpc.js';
+import { mbps } from '../lib/chart.js';
 
-/* bit/s, as people read it on speed tests */
-function rate(b) {
-	if (!b) return '0';
-	return b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} kbps` : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} Mbps`;
-}
 const traffic = (r, cls = '') => h('span', { class: `inline-flex gap-3 tabular-nums text-sm ${cls}` },
-	h('span', { title: 'Download' }, '↓ ', rate(r?.[0])), h('span', { title: 'Upload' }, '↑ ', rate(r?.[1])));
+	h('span', { title: 'Download' }, '↓ ', mbps(r?.[0] || 0, '0')), h('span', { title: 'Upload' }, '↑ ', mbps(r?.[1] || 0, '0')));
 const sum = list => list.reduce((a, c) => [ a[0] + (c.rate?.[0] || 0), a[1] + (c.rate?.[1] || 0) ], [ 0, 0 ]);
-const BANDS = { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' };
 const ago = s => s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
 
 /* device lists the user opened, by box: a refresh redraws them */
@@ -30,9 +25,7 @@ export default {
 
 	async render(main) {
 		const body = h('div', { class: 'space-y-4' });
-		main.append(h('div', {},
-			h('h1', { class: 'text-2xl font-bold' }, 'Mesh'),
-			h('p', { class: 'mt-1 opacity-80' }, 'More AlphaWRT boxes on cable, one Wi-Fi everywhere.')), body);
+		main.append(heading('Mesh'), body);
 
 		const tick = async () => {
 			const [ st, hints ] = await Promise.all([
@@ -126,25 +119,24 @@ export default {
 		out.push(st.pair > 0
 			? alert('ok', `Pairing open, ${st.pair} s left`, 'Hold the WPS button on the new box for 5 seconds. Every box that joins now is let in without approving it here. It uses a cable if one is plugged in, else 5 GHz Wi-Fi.')
 			: alert('off', st.aps.length ? 'Add another access point' : 'No access points yet',
-				'Plug an AlphaWRT box into this box (or into an access point) with a cable. A new or reset one joins by itself in about two minutes. One that is already set up: choose “Mesh access point” in its Quick Setup first. Without a cable: press “Add access point”, then hold WPS on the new box for 5 seconds.', st.enabled && add));
+				'Plug in an AlphaWRT box by cable to join automatically, or press Add access point and hold WPS for 5 seconds.', st.enabled && add));
 
-		const on = toggle('Let access points join', st.enabled, 'Off: access points keep running with their last settings, but don’t report or update.');
+		const on = toggle('Let access points join', st.enabled, 'Off pauses reporting and config sync from access points.');
 		on.input.addEventListener('change', async () => {
 			await call('alphawrt.mesh', 'set', { enabled: on.input.checked }).catch(() => {});
 			redraw();
 		});
-		const auto = toggle('Approve cabled access points by themselves', st.autoapprove, 'Off: boxes plugged in by cable wait on this page until you approve them.');
+		const auto = toggle('Approve cabled access points by themselves', st.autoapprove);
 		auto.input.addEventListener('change', async () => {
 			await call('alphawrt.mesh', 'set', { autoapprove: auto.input.checked }).catch(() => {});
 			redraw();
 		});
-		const ft = toggle('Fast roaming (802.11r)', st.ft, 'Phones move between this box and its access points without dropping calls. Turn off if an old device (a printer, an old laptop) can’t join the Wi-Fi.');
+		const ft = toggle('Fast roaming (802.11r)', st.ft, 'Seamless handoff between nodes; disable if older devices fail to connect.');
 		ft.input.addEventListener('change', async () => {
 			await call('alphawrt.mesh', 'set', { ft: ft.input.checked }).catch(() => {});
 			redraw();
 		});
-		out.push(card('system', 'Mesh settings', null, h('div', { class: 'space-y-3' }, on, auto, ft,
-			h('p', { class: 'text-sm opacity-70' }, 'Access points copy this box’s Wi-Fi names, passwords and hotspot block within 10 seconds of a change. A cable between boxes always beats the wireless link.'))));
+		out.push(card('system', 'Mesh settings', null, h('div', { class: 'space-y-2' }, on, auto, ft)));
 		return out;
 	},
 
@@ -160,7 +152,7 @@ export default {
 	},
 
 	node(ic, title, status, sub, traf, more, actions) {
-		return h('div', { class: 'rounded-box border border-base-300 bg-base-100 p-3 space-y-2' },
+		return h('div', { class: 'aw-well bg-base-100 p-3 space-y-2' },
 			h('div', { class: 'flex flex-wrap items-center gap-2' },
 				h('span', { class: 'grid place-items-center size-8 rounded-full bg-base-200 text-primary' }, icon(ic, 'size-4')),
 				h('span', { class: 'font-semibold' }, title), status,
@@ -180,7 +172,7 @@ export default {
 			h('ul', { class: 'mt-2 divide-y divide-base-300' }, [ ...list ].sort((a, b) => (b.rate?.[0] || 0) - (a.rate?.[0] || 0)).map(c =>
 				h('li', { class: 'flex flex-wrap items-center gap-x-3 py-1.5' },
 					h('span', { class: 'w-full sm:w-auto sm:flex-1 min-w-0 truncate' }, name(c.mac)),
-					h('span', { class: 'opacity-60' }, [ BANDS[c.band], c.signal != null && `${c.signal} dBm` ].filter(Boolean).join(' · ')),
+					h('span', { class: 'opacity-60' }, [ BAND[c.band], c.signal != null && `${c.signal} dBm` ].filter(Boolean).join(' · ')),
 					traffic(c.rate, 'ml-auto')))));
 	},
 

@@ -6,9 +6,9 @@
  * TEL port (alphawrt.board.voice = 1). A voice VLAN gets its own DHCP
  * interface "voice" on the WAN's device and a "voice" firewall zone.
  */
-import { h, icon, badge, card, field, toggle, choice, toast, redraw } from '../lib/ui.js';
+import { h, badge, card, field, toggle, choice, toast, heading } from '../lib/ui.js';
 import { call, maybe, uci } from '../lib/rpc.js';
-import { save } from '../lib/apply.js';
+import { apply } from '../lib/apply.js';
 
 /* Unifi from the stock firmware's voice settings. Maxis turns away SIP
  * clients it doesn't know (405), so it gets the user agent of a router it
@@ -29,10 +29,8 @@ export default {
 
 	async render(main) {
 		await uci.load('voice', 'network', 'firewall');
-		const head = h('div', { class: 'grid gap-4 lg:grid-cols-2 items-start' });
-		main.append(h('h1', { class: 'text-2xl font-bold' }, 'Phone'),
-			h('p', { class: 'text-sm opacity-70' }, 'Plug a home phone into the TEL port and use your provider’s phone line through this box.'),
-			head);
+		const head = h('div', { class: 'grid gap-4 lg:grid-cols-2' });
+		main.append(heading('Phone'), head);
 		const statusEl = h('div');
 		head.append(statusEl, this.settings());
 
@@ -127,16 +125,14 @@ export default {
 				if (dev) ops.push([ 'remove', 'network', 'voice_vlan' ]);
 				if (zone) ops.push([ 'remove', 'firewall', zone['.name'] ]);
 			}
-			const ok = await save(ops, { what: 'Saving the phone line' }).catch(e => { toast('bad', e.message); return null; });
-			if (ok === false) return toast('warn', 'The box didn’t confirm the change, so it was undone.');
-			if (ok) { toast('ok', 'Phone line saved.'); redraw(); }
+			await apply(ops, 'Phone line saved.', { what: 'Saving the phone line' });
 		};
 
 		return card('phone', 'Line settings', null, h('div', {},
 			on, preset, user, pass,
 			h('details', { class: 'collapse collapse-arrow bg-base-200 border border-base-300 mt-3' },
 				h('summary', { class: 'collapse-title text-sm font-medium' }, 'Server and network'),
-				h('div', { class: 'collapse-content' }, reg, proxy, auth, disp, vlan, prio, transport, ua, codecs)),
-			h('div', { class: 'card-actions justify-end mt-3' }, h('button', { class: 'btn btn-primary btn-sm', onclick: go }, 'Save'))));
+				h('div', { class: 'collapse-content grid gap-x-4 sm:grid-cols-2' }, reg, proxy, auth, disp, vlan, prio, transport, ua, codecs)),
+			h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-primary btn-sm', onclick: go }, 'Save'))));
 	}
 };

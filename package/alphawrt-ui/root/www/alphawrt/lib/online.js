@@ -13,3 +13,14 @@ export function online(traffic, mesh, wifi, hb) {
 		...aps.flatMap(a => [ ...(a.clients || []).map(c => c.mac), ...(a.down || []) ]) ].map(m => m.toUpperCase()));
 	return (mac, ip) => on.has(mac.toUpperCase()) || (!!ip && (!traffic.ports || !!hb && (ip == hb.address || /^192\.168\.100\./.test(ip)) || aps.some(a => a.ip == ip)));
 }
+
+/* live bit/s per uppercase MAC from wifi, single-MAC LAN ports, and online mesh APs */
+export function devRates(traffic, mesh) {
+	const r = {};
+	for (const c of traffic?.wifi || []) if (c.rate) r[c.mac.toUpperCase()] = c.rate;
+	for (const p of traffic?.ports || []) if (p.macs?.length == 1 && p.rate) r[p.macs[0].toUpperCase()] = p.rate;
+	for (const a of mesh?.aps || []) if (a.online) for (const c of a.clients || []) if (c.rate) r[c.mac.toUpperCase()] ??= c.rate;
+	return r;
+}
+
+export const busy = r => r && r[0] + r[1] >= 1e4 ? r[0] + r[1] : 0;

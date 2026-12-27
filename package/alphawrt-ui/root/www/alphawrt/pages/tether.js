@@ -7,9 +7,9 @@
  * alphawrt tether; the mode is the network config: usbwan's metric against
  * the WAN's, so the kernel's default route does the failover.
  */
-import { h, icon, badge, card, rows, fmtTime, toast, redraw } from '../lib/ui.js';
+import { h, badge, card, rows, fmtTime, heading } from '../lib/ui.js';
 import { maybe, uci } from '../lib/rpc.js';
-import { save } from '../lib/apply.js';
+import { apply } from '../lib/apply.js';
 
 const KIND = { iphone: 'iPhone', android: 'Android phone', usb: 'USB modem' };
 const MODES = [
@@ -38,7 +38,7 @@ function modeOps(mode) {
 function modeCard(value, title, text, tag, cur, onpick) {
 	const r = h('input', { type: 'radio', name: 'tether-mode', class: 'radio radio-primary radio-sm mt-1', checked: cur == value });
 	r.addEventListener('change', () => onpick(value));
-	return h('label', { class: 'flex gap-3 p-4 rounded-box bg-base-100 border border-base-300 cursor-pointer has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary' },
+	return h('label', { class: 'aw-well flex gap-3 p-4 cursor-pointer has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary' },
 		r, h('span', { class: 'flex-1 min-w-0' },
 			h('span', { class: 'flex items-center gap-2 font-semibold' }, title, tag && h('span', { class: 'badge badge-soft badge-primary badge-sm' }, tag)),
 			h('span', { class: 'block text-sm opacity-70 mt-1' }, text)));
@@ -52,7 +52,7 @@ export default {
 
 	async render(main) {
 		await uci.load('network', 'alphawrt');
-		main.append(h('h1', { class: 'text-2xl font-bold' }, 'Mobile'));
+		main.append(heading('Mobile'));
 		if (!uci.get('network', 'usbwan'))
 			return main.append(card('mobile', 'Phone Internet', badge('off', 'Unavailable'),
 				h('p', { class: 'text-sm opacity-70' }, 'This image has no USB tethering set up.')));
@@ -63,23 +63,21 @@ export default {
 		let pick = saved;
 		const btn = h('button', { type: 'button', class: 'btn btn-primary', disabled: !due, onclick: async () => {
 			btn.disabled = true;
-			const ok = await save(modeOps(pick), { what: 'Saving' }).catch(e => { toast('bad', e.message); return null; });
-			if (ok != null) toast(ok ? 'ok' : 'warn', ok ? 'Saved' : 'The box didn’t confirm the change, so it was undone.');
-			if (ok) redraw();
-			else btn.disabled = false;
+			if (!await apply(modeOps(pick), 'Saved', { what: 'Saving' })) btn.disabled = false;
 		} }, 'Save');
 		const picker = h('div', { class: 'space-y-3' }, MODES.map(([ v, t, x, tag ]) => modeCard(v, t, x, tag, saved, p => { pick = p; btn.disabled = p == saved && !due; })));
 		const status = h('div');
 
 		main.append(status,
-			card('wand', 'Use the phone', null, h('div', {}, picker,
-				h('p', { class: 'text-xs opacity-70 mt-3' }, 'Backup switches over when the main connection drops (the login or the cable). If that connection stays up but your provider’s network fails, it doesn’t.'),
-				h('div', { class: 'card-actions justify-end mt-4' }, btn))),
-			card('cable', 'How to connect', null, h('div', { class: 'space-y-4' },
-				/* in this order: a first-time pairing with the hotspot already on has reset an SR1041Y */
-				steps('iPhone', [ 'Plug it into the USB port with a data cable.', 'Settings → Personal Hotspot → Allow Others to Join: on.', 'Tap Trust on the iPhone and enter its passcode (first time only).' ]),
-				steps('Android', [ 'Plug it into the USB port with a data cable.', 'Settings → Network → Hotspot & tethering → USB tethering: on.' ]),
-				h('p', { class: 'text-xs opacity-70' }, 'Your mobile plan may count this as hotspot data.'))));
+			h('div', { class: 'grid gap-4 lg:grid-cols-2' },
+				card('wand', 'Use the phone', null, h('div', {}, picker,
+					h('p', { class: 'text-xs opacity-70 mt-2' }, 'Backup switches over when the main connection drops (the login or the cable).'),
+					h('div', { class: 'card-actions justify-end' }, btn))),
+				card('cable', 'How to connect', null, h('div', { class: 'space-y-4' },
+					/* in this order: a first-time pairing with the hotspot already on has reset an SR1041Y */
+					steps('iPhone', [ 'Plug it into the USB port with a data cable.', 'Settings → Personal Hotspot → Allow Others to Join: on.', 'Tap Trust on the iPhone and enter its passcode (first time only).' ]),
+					steps('Android', [ 'Plug it into the USB port with a data cable.', 'Settings → Network → Hotspot & tethering → USB tethering: on.' ]),
+					h('p', { class: 'text-xs opacity-70' }, 'Your mobile plan may count this as hotspot data.')))));
 
 		const tick = async () => {
 			const [ t, dump ] = await Promise.all([ maybe('alphawrt', 'tether'), maybe('network.interface', 'dump') ]);

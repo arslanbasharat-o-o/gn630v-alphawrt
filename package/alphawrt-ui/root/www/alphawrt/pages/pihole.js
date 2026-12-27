@@ -5,13 +5,9 @@
  * blocking settings. Works in bridge mode too, once the box has a gateway
  * and the main router hands it out as DNS (issues/0008).
  */
-import { h, icon, badge, alert, rows, card, field, toggle, choice, toast, redraw, fmtTime } from '../lib/ui.js';
+import { h, icon, badge, alert, rows, card, field, toggle, choice, toast, redraw, heading, fmtTime, gwError } from '../lib/ui.js';
 import { call, maybe, uci } from '../lib/rpc.js';
-import { save } from '../lib/apply.js';
-
-/* same check as Quick Setup's: the main router's address next to 192.168.100.1 */
-const gwError = v => /^192\.168\.100\.(\d{1,3})$/.test(v) && +v.split('.')[3] > 1 && +v.split('.')[3] < 255 ? null
-	: 'Enter your router’s address on the 192.168.100.x network (2 to 254), for example 192.168.100.2.';
+import { save, UNDONE } from '../lib/apply.js';
 
 export default {
 	title: 'Pi-hole',
@@ -24,19 +20,21 @@ export default {
 			maybe('alphawrt-pihole', 'stats', {}, null),
 			uci.load('network')
 		]);
-		main.append(h('div', { class: 'flex flex-wrap items-center justify-between gap-3' },
-			h('h1', { class: 'text-2xl font-bold' }, 'Pi-hole'),
+		main.append(heading('Pi-hole',
 			pi?.web_installed && h('a', { href: `${location.protocol}//${location.hostname}:${pi.admin_port || 8080}${pi.admin_path || '/admin/'}`,
 				target: '_blank', rel: 'noopener', class: 'btn btn-sm btn-outline btn-primary' }, 'Open Pi-hole admin', icon('external', 'size-4'))));
 		if (!pi) return main.append(h('p', { class: 'text-sm opacity-70' }, 'Pi-hole isn’t in this build.'));
 		if (pi.enabled && !pi.password_set) main.append(alert('bad', 'Pi-hole has no admin password', 'Anyone on your network can open its admin page and change it. Set a password below and save.'));
-		const today = h('div'), settings = this.settings(pi, piPresets?.presets || [], st.mode == 'bridge');
+		const today = h('div'), settings = this.settings(pi, piPresets?.presets || [], st.mode == 'bridge'), wrap = h('div');
 		const draw = (p, s) => {
-			today.classList.toggle('hidden', !(p.enabled && p.running));
-			today.replaceChildren(p.enabled && p.running ? this.today(s) : '');
+			const on = !!(p.enabled && p.running);
+			wrap.className = on ? 'grid gap-4 lg:grid-cols-2' : '';
+			today.classList.toggle('hidden', !on);
+			today.replaceChildren(on ? this.today(s) : '');
 		};
 		draw(pi, stats);
-		main.append(h('div', { class: 'grid gap-4 lg:grid-cols-2 items-start' }, today, settings));
+		wrap.append(today, settings);
+		main.append(wrap);
 		/* saving and list updates go on in the background: keep the state, the
 		 * numbers and the pause buttons current, and leave the form alone */
 		return async () => {
@@ -80,9 +78,9 @@ export default {
 
 		const presetOptions = presets.map(p => [ p.id, `${p.name} (${Number(p.domains).toLocaleString()} domains)` ]);
 		const presetSel = choice('Block list preset', presetOptions, pi.preset || 'multi');
-		const tifTog = toggle('Threat intelligence', pi.tif, 'Block known malware and phishing domains (Hagezi TIF)');
-		const enTog = toggle('Enable ad blocking', pi.enabled, 'Filter ads and trackers for all devices on your network');
-		const strictTog = toggle('Stop devices skipping Pi-hole', pi.strict, 'Also blocks encrypted DNS and iCloud Private Relay. Android Private DNS set to a hostname loses internet while this is on.');
+		const tifTog = toggle('Threat intelligence', pi.tif, 'Block known malware and phishing (Hagezi TIF).');
+		const enTog = toggle('Enable ad blocking', pi.enabled);
+		const strictTog = toggle('Stop devices bypassing Pi-hole', pi.strict, 'Blocks encrypted DNS and iCloud Private Relay.');
 
 		const gw = uci.get('network', 'gnmgmt', 'gateway') || '';
 		const gwField = bridge && field('Your router’s address', { value: gw, placeholder: '192.168.100.2',
@@ -158,7 +156,7 @@ export default {
 				if (gwField && newGw && newGw != gw) {
 					const ok = await save([ [ 'set', 'network', 'gnmgmt', { gateway: newGw } ] ], { what: 'Saving the gateway' }).catch(e => { toast('bad', e.message); return null; });
 					if (!ok) {
-						if (ok === false) toast('warn', 'The box didn’t confirm the change, so it was undone.');
+						if (ok === false) toast('warn', UNDONE);
 						saveBtn.disabled = false;
 						return;
 					}
@@ -207,18 +205,17 @@ export default {
 		};
 		live(pi);
 		const el = card('block', 'Ad blocking', badgeEl, h('div', { class: 'space-y-3' },
-			h('div', { class: 'text-sm opacity-80' }, 'Network-wide ad and tracker blocking powered by Pi-hole and Hagezi lists.'),
-			bridge && !gw && h('div', { class: 'text-sm opacity-70' }, 'Bridge mode: set your router’s DNS server to this box (192.168.100.1) and give this box your router’s address below.'),
+			bridge && !gw && h('div', { class: 'text-sm opacity-70' }, 'Bridge mode: set your router’s DNS server to 192.168.100.1 and enter its address below.'),
 			statsEl,
 			pauseEl,
-			h('div', { class: 'space-y-2 pt-2 border-t border-base-300' },
+			h('div', { class: 'space-y-2' },
 				enTog,
 				presetSel,
 				tifTog,
 				strictTog,
 				gwField,
 				pwField),
-			h('div', { class: 'flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-base-300' },
+			h('div', { class: 'card-actions justify-between' },
 				updateBtn,
 				saveBtn)));
 		el.live = live;
