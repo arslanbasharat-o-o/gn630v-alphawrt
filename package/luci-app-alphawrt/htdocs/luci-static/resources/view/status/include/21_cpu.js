@@ -20,7 +20,18 @@ return baseclass.extend({
 	prev: null,
 
 	load: function() {
-		return L.resolveDefault(callCpu(), []);
+		var self = this;
+		if (this.prev)
+			return L.resolveDefault(callCpu(), []);
+		return L.resolveDefault(callCpu(), []).then(function(first) {
+			self.prev = first;
+			if (!first.length) return first;
+			return new Promise(function(resolve) {
+				setTimeout(function() {
+					L.resolveDefault(callCpu(), first).then(resolve);
+				}, 300);
+			});
+		});
 	},
 
 	render: function(cpu) {
