@@ -47,21 +47,25 @@ export function rate(key, down_bytes, up_bytes) {
 		r = [ int((down_bytes - p[0]) * 8 / (t - p[2])), int((up_bytes - p[1]) * 8 / (t - p[2])) ];
 	return r;
 }
-/* only what was read this time is kept, so gone clients drop out */
+/* only what was read this time is kept, so gone clients drop out; keep in-memory cache in sync */
 export function save_rates() {
 	writefile(RATES, sprintf('%J', fresh));
+	cache = fresh;
+	fresh = {};
 }
 
 function num(path) {
 	let v = trim(readfile(path) || '');
 	return v == '' ? null : +v;
 }
-/* the real port under a stacked device: pon0.621 -> pon0 */
+/* the real port under a stacked device: pon0.621 -> pon0; DSA ports stop above the conduit */
 export function root(dev) {
 	for (let i = 0; dev && i < 4; i++) {
 		let low = filter(lsdir(`/sys/class/net/${dev}`) || [], f => match(f, /^lower_/));
 		if (length(low) != 1) break;
-		dev = substr(low[0], 6);
+		let next = substr(low[0], 6);
+		if (lsdir(`/sys/class/net/${next}/dsa`)) break;
+		dev = next;
 	}
 	return dev;
 }
@@ -85,9 +89,13 @@ export function stats(dev) {
 	let p = popen(`ethtool -S ${dev} --all-groups 2>/dev/null; ethtool -S ${dev} 2>/dev/null`), out = p ? p.read('all') : '';
 	p?.close();
 	for (let k in [ [ 'OctetsReceivedOK', 'OctetsTransmittedOK' ], [ 'RxGoodBytes', 'TxBytes' ] ]) {
-		let rx = match(out, regexp(k[0] + ': *([0-9]+)')), tx = match(out, regexp(k[1] + ': *([0-9]+)'));
+		let rx = match(out, regexp(k[0] + ': *([0-9]+)')),
+		    tx = match(out, regexp(k[1] + ': *([0-9]+)'));
 		if (rx && tx) return { rx: +rx[1], tx: +tx[1] };
 	}
+	let rx = match(out, /(^|\s)rx_bytes: *([0-9]+)/),
+	    tx = match(out, /(^|\s)tx_bytes: *([0-9]+)/);
+	if (rx && tx) return { rx: +rx[2], tx: +tx[2] };
 	return { rx: num(`/sys/class/net/${dev}/statistics/rx_bytes`) || 0, tx: num(`/sys/class/net/${dev}/statistics/tx_bytes`) || 0 };
 }
 export function speed(dev) {

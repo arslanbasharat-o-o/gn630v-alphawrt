@@ -27,14 +27,16 @@ const bus = connect();
 const HIST = '/tmp/alphawrt-traffic.json', LAST = '/tmp/alphawrt-traffic-now.json', DAY = 86400;
 
 const num = p => { let v = trim(readfile(p) || ''); return v == '' ? 0 : +v; };
-function now() { let c = clock(true); return c[0] + c[1] / 1e9; }
+function now(mono) { let c = clock(mono !== false); return c[0] + c[1] / 1e9; }
 
-/* the real port under a stacked device: pon0.621 -> pon0 */
+/* the real port under a stacked device: pon0.621 -> pon0; DSA ports stop above the conduit */
 function root(dev) {
 	for (let i = 0; dev && i < 4; i++) {
 		let low = filter(lsdir(`/sys/class/net/${dev}`) || [], f => match(f, /^lower_/));
 		if (length(low) != 1) break;
-		dev = substr(low[0], 6);
+		let next = substr(low[0], 6);
+		if (lsdir(`/sys/class/net/${next}/dsa`)) break;
+		dev = next;
 	}
 	return dev;
 }
@@ -44,10 +46,14 @@ function bytes(dev) {
 	if (!match(dev || '', /^[A-Za-z0-9_.-]+$/s)) return null;
 	let p = popen(`ethtool -S ${dev} --all-groups 2>/dev/null; ethtool -S ${dev} 2>/dev/null`), out = p ? p.read('all') : '';
 	p?.close();
-	let rx = match(out, /OctetsReceivedOK: *(\d+)/), tx = match(out, /OctetsTransmittedOK: *(\d+)/);
-	if (rx && tx) return [ +rx[1], +tx[1] ];
-	rx = match(out, /RxGoodBytes: *(\d+)/); tx = match(out, /TxBytes: *(\d+)/);
-	if (rx && tx) return [ +rx[1], +tx[1] ];
+	for (let k in [ [ 'OctetsReceivedOK', 'OctetsTransmittedOK' ], [ 'RxGoodBytes', 'TxBytes' ] ]) {
+		let rx = match(out, regexp(k[0] + ': *([0-9]+)')),
+		    tx = match(out, regexp(k[1] + ': *([0-9]+)'));
+		if (rx && tx) return [ +rx[1], +tx[1] ];
+	}
+	let rx = match(out, /(^|\s)rx_bytes: *([0-9]+)/),
+	    tx = match(out, /(^|\s)tx_bytes: *([0-9]+)/);
+	if (rx && tx) return [ +rx[2], +tx[2] ];
 	return [ num(`/sys/class/net/${dev}/statistics/rx_bytes`), num(`/sys/class/net/${dev}/statistics/tx_bytes`) ];
 }
 
@@ -98,7 +104,7 @@ function flows() {
 	return filter(split(trim(out || ''), '\n'), m => m != '');
 }
 
-const wifi_port = p => !!match(p || '', /^(phy|wlan|ra|rai|rax|apcli)/);
+const wifi_port = p => !!(match(p || '', /^(phy|wlan|ra|rai|rax|apcli|bh)/) || lsdir(`/sys/class/net/${root(p)}/phy80211`));
 
 function tick(ubus) {
 	let h = json(readfile(HIST) || 'null') || { step: 60, points: [] };
@@ -113,15 +119,21 @@ function tick(ubus) {
 }
 
 function live(ubus) {
-	let last = json(readfile(LAST) || 'null') || {}, fresh = {}, t = now();
+	let last = json(readfile(LAST) || 'null') || {}, fresh = {}, t = now(), rt = now(false);
 	let read = (key, down, up) => { fresh[key] = [ down, up, t ]; return rate(last[key], fresh[key]); };
 
 	let dev = wan_dev(ubus), b = dev ? bytes(dev) : null;
 	let wan = b ? read('wan:' + dev, b[0], b[1]) : null;
+	let ring = filter(type(last._ring) == 'array' ? last._ring : [], p => p[0] > rt - 360 && p[0] <= rt + 5);
+	if (wan) {
+		push(ring, [ +sprintf('%.1f', rt), wan[0], wan[1] ]);
+		if (length(ring) > 60) ring = slice(ring, -60);
+	}
+	fresh._ring = ring;
 
 	let wifi = [];
 	for (let obj in ubus.list() || []) {
-		if (!match(obj, /^hostapd\./)) continue;
+		if (!match(obj, /^hostapd\./) || obj == 'hostapd.bh0') continue;
 		let st = ubus.call(obj, 'get_status') || {}, cl = ubus.call(obj, 'get_clients')?.clients || {};
 		let band = st.freq > 4900 ? (st.freq > 5925 ? '6g' : '5g') : '2g';
 		for (let mac, c in cl) {
@@ -141,7 +153,7 @@ function live(ubus) {
 		if (x) push(ports, { port: p, macs: macs[p] || [], rate: read('port:' + p, x[1], x[0]) });
 	}
 	writefile(LAST, sprintf('%J', fresh));
-	return { wan, wifi, ports, flows: flows() };
+	return { wan, ring, wifi, ports, flows: flows() };
 }
 
 return {
