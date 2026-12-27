@@ -38,7 +38,15 @@ function mb(bytes) {
 
 return view.extend({
 	load: function() {
-		return Promise.all([ callCpu(), callInfo() ]);
+		return callCpu().then(function(first) {
+			return new Promise(function(resolve) {
+				setTimeout(function() {
+					Promise.all([ callCpu(), callInfo() ]).then(function(r) {
+						resolve([ first, r[0], r[1] ]);
+					});
+				}, 300);
+			});
+		});
 	},
 
 	render: function(data) {
@@ -107,7 +115,7 @@ return view.extend({
 			sys.textContent = _('Load average %s · Up %s').format(load.join(' '), '%t'.format(info.uptime || 0));
 		};
 
-		update(prev, data[1]);
+		update(data[1], data[2]);
 
 		poll.add(function() {
 			return Promise.all([ callCpu(), callInfo() ]).then(function(r) { update(r[0], r[1]); });

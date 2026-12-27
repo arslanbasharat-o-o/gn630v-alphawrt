@@ -24,33 +24,33 @@
  * (alphawrt-ui/ui/input.css), mapped onto LuCI's markup. Keep the two in step. */
 
 :root {
-	/* light (default when the browser has no preference) */
-	--bg: #f3f5f8;              /* base-200 */
-	--surface: #ffffff;         /* base-100 */
-	--surface-2: #f3f5f8;       /* base-200 */
-	--surface-3: #e2e6ed;       /* base-300 */
+	/* light: Corbel slate surfaces & calm ocean-blue accent */
+	--bg: #eef2f5;              /* base-200 */
+	--surface: #fbfcfd;         /* base-100 */
+	--surface-2: #e7edf2;       /* subtle fill */
+	--surface-3: #dde4ea;       /* base-300 */
 	--field: var(--surface);
 	--line: var(--surface-3);
 	--line-strong: color-mix(in oklab, var(--ink) 20%, transparent);
-	--fill: color-mix(in oklab, var(--ink) 6%, transparent);
-	--fill-strong: color-mix(in oklab, var(--ink) 11%, transparent);
+	--fill: color-mix(in oklab, var(--ink) 5%, transparent);
+	--fill-strong: color-mix(in oklab, var(--ink) 10%, transparent);
 
-	--ink: #1c1d21;             /* base-content */
-	--ink-2: color-mix(in oklab, var(--ink) 75%, var(--surface));
-	--ink-3: color-mix(in oklab, var(--ink) 62%, var(--surface));
+	--ink: #14202a;             /* base-content */
+	--ink-2: color-mix(in oklab, var(--ink) 72%, var(--surface));
+	--ink-3: color-mix(in oklab, var(--ink) 56%, var(--surface));
 
-	--accent: #1f6fe5;          /* primary */
-	--accent-ink: var(--accent);
+	--accent: #2a6f9a;          /* primary */
+	--accent-ink: #1d5578;
 	--on-accent: #ffffff;
 	--accent-hover: color-mix(in oklab, var(--accent), #000 10%);
 	--accent-tint: color-mix(in oklab, var(--accent) 12%, transparent);
-	--focus-ring: 0 0 0 3px color-mix(in oklab, var(--accent) 35%, transparent);
+	--focus-ring: 0 0 0 3px color-mix(in oklab, var(--accent) 30%, transparent);
 
 	--crimson: #c41e3a;         /* accent: the logo and brand only */
 
-	--ok: #15803d;
-	--warn: #b45309;
-	--err: #d92d20;
+	--ok: #22735c;
+	--warn: #a16207;
+	--err: #b1412a;
 	--on-err: #ffffff;
 	--ok-tint: color-mix(in oklab, var(--ok) 12%, transparent);
 	--warn-tint: color-mix(in oklab, var(--warn) 12%, transparent);
@@ -61,23 +61,23 @@
 	--logo-b: var(--accent);
 	--logo-t: var(--ink);
 
-	/* flat surfaces (daisyUI depth 0): popovers get a soft shadow only */
-	--seg-bg: var(--surface-3);
+	/* elevated subtle hairlines matching the Simple UI */
+	--seg-bg: var(--surface-2);
 	--seg-on: var(--surface);
-	--shadow-sm: none;
-	--shadow-pop: 0 8px 24px oklch(0.2 0.02 255 / 0.12), 0 0 0 1px var(--line);
-	--overlay: oklch(0.2 0.01 255 / 0.35);
+	--shadow-sm: 0 1px 2px rgba(20, 32, 42, 0.05);
+	--shadow-pop: 0 12px 30px rgba(20, 32, 42, 0.14), 0 0 0 1px var(--line);
+	--overlay: rgba(20, 32, 42, 0.35);
 
-	/* geometry: daisyUI radius-field, radius-box, radius-selector */
+	/* geometry: concentric radii matching input.css */
 	--btn: var(--surface-2);
 	--btn-hover: var(--surface-3);
 
-	--r-sm: 4px;
-	--r-field: 0.5rem;
-	--r-menu: 0.75rem;
+	--r-sm: 6px;
+	--r-field: 0.625rem;
+	--r-menu: 0.625rem;
 	--r-panel: 1rem;
 	--r-sheet: 1rem;
-	--r-badge: 1rem;
+	--r-badge: 0.5rem;
 	--control-h: 2.5rem;
 	--gutter: 32px;
 	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -117,15 +117,16 @@
 }
 
 :root[data-darkmode="true"] {
-	--bg: #121317;
-	--surface: #1a1b20;
-	--surface-2: #121317;
-	--surface-3: #2c2e36;
+	--bg: #0c1216;
+	--surface: #172129;
+	--surface-2: #1d2933;
+	--surface-3: #25333e;
 
-	--ink: #f3f4f6;
+	--ink: #e8eef1;
 
-	--accent: #5aa2ff;
-	--on-accent: #0b1220;
+	--accent: #79b6e3;
+	--accent-ink: #a9d2f1;
+	--on-accent: #0c1216;
 	--accent-hover: color-mix(in oklab, var(--accent), #fff 12%);
 	--accent-tint: color-mix(in oklab, var(--accent) 18%, transparent);
 
@@ -139,8 +140,8 @@
 
 	--btn: var(--surface-3);
 	--btn-hover: color-mix(in oklab, var(--surface-3), #fff 8%);
-	--shadow-pop: 0 10px 30px oklch(0 0 0 / 0.5), 0 0 0 1px var(--line);
-	--overlay: oklch(0 0 0 / 0.55);
+	--shadow-pop: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--line);
+	--overlay: rgba(0, 0, 0, 0.55);
 
 	color-scheme: dark;
 }
@@ -1150,9 +1151,10 @@ header p {
 	align-items: center;
 	gap: 6px;
 	height: 36px;
-	padding: 0 12px;
-	font-size: 14px;
+	padding: 0 10px;
+	font-size: 13.5px;
 	font-weight: 500;
+	white-space: nowrap;
 	color: var(--ink-2);
 	border-radius: var(--r-field);
 	transition: color .15s, background-color .15s;
@@ -1356,15 +1358,14 @@ a.label:hover {
  * control. */
 .tabs, .cbi-tabmenu {
 	display: flex;
-	flex-wrap: nowrap;
+	flex-wrap: wrap;
 	gap: 2px;
 	width: fit-content;
 	max-width: 100%;
 	margin: 0 0 20px;
 	padding: 4px;
 	list-style: none;
-	overflow-x: auto;
-	scrollbar-width: none;
+	border: 1px solid var(--line);
 	background: var(--seg-bg);
 	border-radius: calc(var(--r-field) + 4px);
 }
@@ -2951,7 +2952,7 @@ footer.login-foot {
 /* Narrow screens: header
  * ---------------------- */
 
-@media screen and (max-width: 960px) {
+@media screen and (max-width: 1120px) {
 	:root {
 		--gutter: 16px;
 	}

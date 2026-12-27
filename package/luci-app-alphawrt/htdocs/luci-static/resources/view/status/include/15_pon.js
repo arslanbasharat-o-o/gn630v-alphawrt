@@ -51,6 +51,11 @@ return baseclass.extend({
 			]));
 		}
 
+		var mode = uci.get('alphawrt', 'setup', 'mode');
+		if ((mode == 'router' || mode == 'ap') && !(st.state >= 4))
+			return E([], nodes.concat(E('p', { 'class': 'cbi-section-descr' },
+				mode == 'ap' ? _('Not used in access point mode.') : _('Not used in router mode (WAN is on Ethernet).'))));
+
 		if (st.state == null)
 			return E([], nodes.concat(E('p', {}, _('No PON status available.'))));
 
