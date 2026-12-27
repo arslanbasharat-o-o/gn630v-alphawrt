@@ -102,7 +102,8 @@ h1, h2 { letter-spacing: -0.015em; }
 .fieldset { padding-block: 0.25rem; }
 .progress { height: 0.4375rem; }
 .menu { --menu-active-bg: var(--color-base-100); --menu-active-fg: var(--color-base-content); }
-.menu .menu-active { box-shadow: 0 1px 2px rgba(20, 32, 42, .08), 0 0 0 1px var(--color-base-300); font-weight: 500; }
+.menu .menu-title { padding-inline: 0.75rem; }
+.menu .menu-active { box-shadow: inset 0 0 0 1px var(--color-base-300), 0 1px 2px rgba(20, 32, 42, .08); font-weight: 500; }
 .join:has(.join-item) { background: var(--color-base-200); padding: 2px; border-radius: var(--radius-box); border: 1px solid var(--color-base-300); gap: 2px; }
 .join > .join-item { border: 0; border-radius: var(--radius-field); }
 .join > .join-item.btn-active { background: var(--color-base-100); color: var(--color-base-content); box-shadow: 0 1px 2px rgba(20, 32, 42, .1); }

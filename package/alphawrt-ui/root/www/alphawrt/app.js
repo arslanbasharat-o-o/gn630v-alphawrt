@@ -28,7 +28,7 @@ const NAV = [
 ];
 /* menu items with a small heading before each new group */
 const grouped = (list, item) => list.flatMap((n, i) => [
-	n[3] && n[3] != list[i - 1]?.[3] && h('li', { class: 'menu-title pt-4 pb-1 text-xs font-medium opacity-50' }, n[3]),
+	n[3] && n[3] != list[i - 1]?.[3] && h('li', { class: 'menu-title px-3 pt-4 pb-1 text-xs font-medium text-base-content/60' }, n[3]),
 	item(n)
 ]);
 const DOCK = [ 'home', 'wifi', 'devices', 'more' ];
@@ -80,21 +80,21 @@ async function boxLine(el) {
 	const [ b, wan ] = await Promise.all([ board ||= call('system', 'board').catch(() => { board = null; return {}; }),
 		mode == 'bridge' || mode == 'ap' ? null : call('network.interface', 'status', { interface: 'wan' }).catch(() => null) ]);
 	const model = (b.model || '').replace(/^\S+\s+/, ''), short = (MODES[mode] || mode).replace(/ \(.*/, '');
-	el.replaceChildren(h('span', {}, [ model, short ].filter(Boolean).join(' · ')),
-		wan ? h('span', { class: `inline-flex items-center gap-1 ml-1 ${wan.up ? 'text-success' : 'text-warning'}` },
-			'·', h('span', { class: `size-2 rounded-full ${wan.up ? 'bg-success' : 'bg-warning'}`, 'aria-hidden': 'true' }), wan.up ? 'Online' : 'Offline') : '');
+	el.replaceChildren(h('span', { class: 'opacity-70' }, [ model, short ].filter(Boolean).join(' · ')),
+		wan ? h('span', { class: `inline-flex items-center gap-1 ml-1.5 ${wan.up ? 'text-success' : 'text-warning'}` },
+			h('span', { class: 'opacity-60 text-base-content' }, '·'), h('span', { class: `size-2 rounded-full ${wan.up ? 'bg-success' : 'bg-warning'}`, 'aria-hidden': 'true' }), wan.up ? 'Online' : 'Offline') : '');
 }
 
 function shell(page, main) {
 	const link = ([ id, label, ic ], cls) => h('a', { href: `#/${id}`, class: cls, 'aria-current': id == page ? 'page' : null }, icon(ic, 'size-4 shrink-0'), label);
-	const who = h('div', { class: 'text-xs opacity-60 mt-1 min-h-4' });
+	const who = h('div', { class: 'text-xs mt-1.5 min-h-4 flex flex-wrap items-center' });
 	boxLine(who);
-	const quiet = 'inline-flex items-center gap-1 opacity-70 hover:opacity-100 whitespace-nowrap';
+	const quiet = 'inline-flex items-center gap-1 opacity-75 hover:opacity-100 whitespace-nowrap';
 	return h('div', { class: 'lg:flex min-h-dvh' },
 		h('aside', { class: 'hidden lg:flex flex-col w-60 shrink-0 h-dvh sticky top-0 bg-base-200 border-r border-base-300 px-3 py-5' },
-			h('a', { href: '#/home', class: 'block px-3 mb-5' }, logo('h-8 w-auto'), who),
+			h('a', { href: '#/home', class: 'block px-3 mb-4' }, logo('h-8 w-auto'), who),
 			h('ul', { class: 'menu w-full gap-0.5 p-0 text-sm overflow-y-auto flex-nowrap' }, grouped(nav(), n => h('li', {}, link(n, n[0] == page ? 'menu-active' : null)))),
-			h('div', { class: 'mt-auto pt-4 px-2 border-t border-base-300 flex items-center justify-between gap-2 text-xs' },
+			h('div', { class: 'mt-auto pt-4 px-3 border-t border-base-300 flex items-center justify-between gap-2 text-xs' },
 				themeButton(quiet),
 				h('a', { href: LUCI, class: quiet }, 'Advanced'),
 				h('a', { href: '#/logout', class: quiet }, 'Log out'))),
