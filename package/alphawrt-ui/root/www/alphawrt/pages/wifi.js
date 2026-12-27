@@ -110,7 +110,7 @@ export default {
 		const extras = (st.extras || []).map(extraRow);
 		const extrasCard = () => card('wifi', 'More Wi-Fi names', extras.length ? badge('ok', `${extras.reduce((n, r) => n + (r.x.clients || 0), 0)} connected`) : null,
 			h('div', { class: 'flex flex-col gap-4' },
-				h('p', { class: 'text-sm opacity-70' }, 'Extra names on your home network, each with its own password (kids, smart-home gadgets). For visitors, use Guest Wi-Fi.'),
+				h('p', { class: 'text-sm opacity-70' }, 'Separate home Wi-Fi names with their own passwords.'),
 				extras.map((r, i) => h('div', { class: 'aw-well p-3' }, r.on, r.ssid, r.key, h('div', { class: 'grid grid-cols-2 gap-3' }, r.sec, r.band),
 					h('div', { class: 'card-actions justify-end mt-2' },
 						r.x.enabled && r.x.ssid && qrButton(r.x.ssid, r.x.key),

@@ -100,6 +100,7 @@ h1, h2 { letter-spacing: -0.015em; }
 .card-body > div:last-child:has(.card-actions) { flex: 1 1 auto; display: flex; flex-direction: column; gap: 0.75rem; }
 .card-body .card-actions { margin-top: auto; padding-top: 0.75rem; border-top: 1px solid color-mix(in oklab, var(--color-base-content) 8%, transparent); align-items: center; }
 .fieldset { padding-block: 0.25rem; }
+.input:focus, .input:focus-within, .select:focus, .textarea:focus { outline: 2px solid color-mix(in oklab, var(--color-primary) 45%, transparent); outline-offset: 0; border-color: var(--color-primary); }
 .progress { height: 0.4375rem; }
 .menu { --menu-active-bg: var(--color-base-100); --menu-active-fg: var(--color-base-content); }
 .menu .menu-title { padding-inline: 0.75rem; }

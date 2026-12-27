@@ -29,10 +29,8 @@ export default {
 
 	async render(main) {
 		await uci.load('voice', 'network', 'firewall');
-		const head = h('div', { class: 'grid gap-4 lg:grid-cols-2' });
-		main.append(heading('Phone'), head);
 		const statusEl = h('div');
-		head.append(statusEl, this.settings());
+		main.append(heading('Phone'), statusEl, this.settings());
 
 		const tick = async () => {
 			const st = await maybe('alphawrt-voice', 'status', {}, {});
@@ -129,7 +127,8 @@ export default {
 		};
 
 		return card('phone', 'Line settings', null, h('div', {},
-			on, preset, user, pass,
+			on,
+			h('div', { class: 'grid gap-x-4 sm:grid-cols-2 mt-2' }, preset, user, pass),
 			h('details', { class: 'collapse collapse-arrow bg-base-200 border border-base-300 mt-3' },
 				h('summary', { class: 'collapse-title text-sm font-medium' }, 'Server and network'),
 				h('div', { class: 'collapse-content grid gap-x-4 sm:grid-cols-2' }, reg, proxy, auth, disp, vlan, prio, transport, ua, codecs)),

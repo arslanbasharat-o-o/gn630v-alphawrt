@@ -17,7 +17,7 @@ How this file is kept:
 - **LuCI navigation and tabs:** keep top nav items single-line on medium viewports and allow interface bandwidth tabs to wrap cleanly.
 
 ### Changed
-- **Simple UI & LuCI design revamp:** aligned surface palette, borders, radii, and spacing cleanly; equalized card row heights and footer action alignment across multi-card layouts (including System, Wi-Fi, Network, Home lab, and VPN); and trimmed redundant page and card subtitles while keeping layout within the 128 KB budget.
+- **Simple UI & LuCI design revamp:** aligned surface palette, borders, radii, focus outlines, and spacing cleanly; equalized card row heights and footer action alignment across multi-card layouts (including System, Wi-Fi, Network, Phone, Home lab, VPN, Quick Setup, and Device modal); and trimmed redundant subtitles while keeping layout within the 128 KB budget.
 
 ## 0.7.4 (2026-12-27)
 

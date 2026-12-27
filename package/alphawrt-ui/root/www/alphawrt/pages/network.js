@@ -77,7 +77,7 @@ export default {
 	sharing(st, hints) {
 		if (!st || st.enabled == null) return null;
 		const on = toggle('Block hotspot sharing', st.enabled,
-			'Devices on your Wi-Fi or cables keep their own internet, but can’t share it on with their phone hotspot or a router of their own.');
+			'Blocks phone hotspots and downstream NAT routers on your Wi-Fi or LAN ports.');
 		on.input.addEventListener('change', async () => {
 			on.input.disabled = true;
 			const r = await call('alphawrt-antitether', 'set', { enabled: on.input.checked }).catch(e => ({ error: e.message }));
@@ -101,8 +101,7 @@ export default {
 						h('span', { class: 'flex-1 min-w-0' }, h('span', { class: 'block font-medium truncate' }, name(d.mac)), h('span', { class: 'block text-sm opacity-70' }, d.mac.toUpperCase())),
 						h('span', { class: 'text-sm opacity-70' }, ago(d.seen))))),
 					h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-sm btn-ghost', onclick: clear }, 'Clear list')))
-				: h('p', { class: 'text-sm opacity-70' }, 'No device has tried to share in the last day.')),
-			h('p', { class: 'text-sm opacity-70' }, 'Also blocks a router behind this box; access points and switches are fine.')));
+				: h('p', { class: 'text-sm opacity-70' }, 'No device has tried to share in the last day.'))));
 	},
 
 	/*

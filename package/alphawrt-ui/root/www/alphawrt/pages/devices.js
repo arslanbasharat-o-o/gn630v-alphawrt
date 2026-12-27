@@ -95,13 +95,14 @@ export default {
 		const keep = toggle('Always give it the same address', !!host?.ip, 'Handy for printers, servers and port forwards.');
 		const ip = field('Address', { value: host?.ip || d.ip || '', placeholder: '192.168.1.50' });
 		const block = !noBlock && toggle('Block its Internet', d.blocked, 'It stays connected to Wi-Fi and your network, but can’t reach the Internet until you unblock it.');
-		const wake = h('button', { type: 'button', class: 'btn btn-ghost btn-sm mt-3', onclick: async () => {
+		const wake = h('button', { type: 'button', class: 'btn btn-outline btn-xs', onclick: async () => {
 			const r = await call('alphawrt-homelab', 'wol', { mac: d.mac }).catch(e => ({ error: e.message }));
 			toast(r.ok ? 'ok' : 'bad', r.ok ? 'Wake-up sent.' : r.error || 'Sending the wake-up failed.');
-		} }, 'Wake it up (Wake-on-LAN)');
+		} }, 'Wake-on-LAN');
 		const ok = await modal(d.name || 'Device', h('div', {}, f, !ap && h('div', { class: 'mt-3' }, keep), !ap && ip,
 			block && h('div', { class: 'mt-3' }, block),
-			h('p', { class: 'text-xs opacity-60 mt-2' }, `MAC address ${d.mac}`), wake),
+			h('div', { class: 'aw-well flex items-center justify-between gap-3 px-3 py-2 text-xs mt-3' },
+				h('span', { class: 'opacity-70 font-mono' }, d.mac), wake)),
 			[ [ 'Cancel', 'btn-ghost', false ], [ 'Save', 'btn-primary', true ] ]);
 		if (!ok) return;
 		const name = f.input.value.trim().replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
