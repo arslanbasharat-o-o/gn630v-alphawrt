@@ -73,45 +73,50 @@ export function logo(cls) {
 	return t.content.firstElementChild;
 }
 
-/* level → [ badge class, alert class, icon ]: colour always comes with a word and an icon */
+/* status level -> [ badge class, alert class, alert icon, dot color ] */
 const LEVEL = {
-	ok: [ 'badge-success', 'alert-success', 'ok' ],
-	warn: [ 'badge-warning', 'alert-warning', 'warn' ],
-	bad: [ 'badge-error', 'alert-error', 'bad' ],
+	ok: [ 'badge-success', 'alert-success', 'ok', 'bg-success' ],
+	warn: [ 'badge-warning', 'alert-warning', 'warn', 'bg-warning' ],
+	bad: [ 'badge-error', 'alert-error', 'bad', 'bg-error' ],
 	off: [ 'badge-neutral', 'alert-info', 'off' ]
 };
 
 export function badge(level, text) {
-	return h('span', { class: `badge badge-soft ${LEVEL[level][0]} gap-1 whitespace-nowrap` }, icon(LEVEL[level][2], 'size-3.5'), text);
+	return h('span', { class: `badge badge-soft ${LEVEL[level][0]} gap-1 whitespace-nowrap font-medium` },
+		LEVEL[level][3] && h('span', { class: `size-2 rounded-full ${LEVEL[level][3]}`, 'aria-hidden': 'true' }), text);
 }
 
 export function alert(level, title, text, action) {
-	return h('div', { role: level == 'bad' ? 'alert' : 'status', class: `alert alert-soft ${LEVEL[level][1]} items-start` },
-		icon(level == 'off' ? 'info' : LEVEL[level][2], 'size-6 shrink-0'),
-		h('div', { class: 'space-y-1' },
-			h('div', { class: 'font-bold text-base' }, title),
+	return h('div', { role: level == 'bad' ? 'alert' : 'status', class: `alert alert-soft ${LEVEL[level][1]} border border-base-300 items-start` },
+		icon(level == 'off' ? 'info' : LEVEL[level][2], 'size-5 shrink-0'),
+		h('div', { class: 'space-y-1 min-w-0' },
+			h('div', { class: 'font-semibold text-base' }, title),
 			text && h('div', { class: 'text-sm' }, text),
 			action));
 }
 
 /* label / value pairs; falsy rows are skipped */
 export function rows(list, cls = '') {
-	return h('dl', { class: `grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm ${cls}` }, list.filter(Boolean).map(r => [
+	return h('dl', { class: `grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm tabular-nums ${cls}` }, list.filter(Boolean).map(r => [
 		h('dt', { class: 'opacity-70' }, r[0]),
 		h('dd', { class: 'text-right break-words font-medium' }, r[1])
 	]));
 }
 
+export const heading = (t, ...r) => r.length
+	? h('div', { class: 'flex flex-wrap items-center justify-between gap-3 min-h-8' }, h('h1', { class: 'text-2xl font-semibold leading-tight' }, t), ...r)
+	: h('h1', { class: 'text-2xl font-semibold leading-tight' }, t);
+
 /* ic is kept for the callers but no longer drawn: plain titles read calmer */
 export function card(ic, title, status, body, link) {
 	return h('section', { class: 'card bg-base-100 border border-base-300' },
-		h('div', { class: 'card-body gap-4 p-5' },
-			h('div', { class: 'flex items-center gap-2 min-h-6' },
-				h('h2', { class: 'text-base font-semibold flex-1' }, title),
+		h('div', { class: 'card-body gap-3.5 p-5' },
+			h('div', { class: 'flex items-center justify-between gap-3 min-h-6' },
+				h('h2', { class: 'text-base font-semibold flex-1 min-w-0 truncate' }, title),
 				status),
 			body,
-			link && h('div', { class: 'card-actions justify-end mt-auto' },
-				h('a', { href: link[1], class: 'btn btn-ghost btn-sm text-primary' }, link[0], icon('chevron', 'size-4')))));
+			link && h('div', { class: 'card-actions justify-end mt-auto pt-3' },
+				h('a', { href: link[1], class: 'btn btn-ghost btn-sm text-primary -mr-2' }, link[0], icon('chevron', 'size-4')))));
 }
 
 export function fmtTime(s) {
@@ -119,10 +124,12 @@ export function fmtTime(s) {
 	return d ? `${d} d ${hr} h` : hr ? `${hr} h ${m} min` : `${m} min`;
 }
 
+export const fmtClock = (t, sec) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...(sec ? { second: '2-digit' } : {}) });
+
 /* rarely used settings, folded under one line; it remembers being opened for
  * the rest of the visit. The returned element's .body is the place to fill. */
 const opened = new Set();
-export function more(key, label = 'More settings', cls = 'grid gap-4 lg:grid-cols-2 items-start pt-3') {
+export function more(key, label = 'More settings', cls = 'grid gap-4 lg:grid-cols-2 pt-3') {
 	const body = h('div', { class: cls });
 	const el = h('details', { class: 'group', open: opened.has(key) },
 		h('summary', { class: 'cursor-pointer select-none list-none flex items-center gap-2 py-2 text-sm font-medium opacity-75 hover:opacity-100' },
@@ -133,29 +140,34 @@ export function more(key, label = 'More settings', cls = 'grid gap-4 lg:grid-col
 }
 
 export const MODES = { combo: 'Combo (fibre and router)', halfbridge: 'Half-bridge (fibre and your router)', bridge: 'Bridge (fibre only)', router: 'Router', ap: 'Mesh access point' };
+export const BAND = { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' };
+export const gwError = v => /^192\.168\.100\.(\d{1,3})$/.test(v) && +v.split('.')[3] > 1 && +v.split('.')[3] < 255 ? null
+	: 'Enter your router’s address on the 192.168.100.x network (2 to 254), for example 192.168.100.2.';
 
 export function portName(p) { return p ? p.replace(/^lan(\d+)$/, 'LAN $1') : '?'; }
 
 /* --- forms and dialogs --- */
 
-/* a labelled input; o: { type, value, hint, placeholder, autocomplete, password } */
+/* a labelled input; o: { type, value, hint, placeholder, autocomplete, password, prefix } */
 export function field(label, o = {}) {
 	const input = h('input', { type: o.password ? 'password' : o.type || 'text', value: o.value ?? '', placeholder: o.placeholder,
-		autocomplete: o.autocomplete || 'off', spellcheck: 'false', class: o.password ? 'grow min-w-0' : 'input w-full',
+		autocomplete: o.autocomplete || 'off', spellcheck: 'false', class: o.password || o.prefix ? 'grow min-w-0' : 'input w-full',
 		maxlength: o.maxlength, required: o.required });
-	const ctl = !o.password ? input : h('label', { class: 'input w-full' }, input,
-		h('button', { type: 'button', class: 'btn btn-ghost btn-xs btn-square -mr-2', 'aria-label': 'Show or hide password',
+	const pre = o.prefix != null ? h('span', { class: 'text-xs opacity-60 tabular-nums select-none' }, o.prefix) : null;
+	const ctl = !o.password && !pre ? input : h('label', { class: 'input w-full' }, pre, input,
+		o.password && h('button', { type: 'button', class: 'btn btn-ghost btn-xs btn-square -mr-2', 'aria-label': 'Show or hide password',
 			onclick: () => { input.type = input.type == 'password' ? 'text' : 'password'; } }, icon('eye', 'size-4')));
-	const el = h('fieldset', { class: 'fieldset' }, h('legend', { class: 'fieldset-legend text-sm' }, label), ctl,
-		o.hint && h('p', { class: 'label text-xs whitespace-normal leading-snug' }, o.hint));
+	const el = h('fieldset', { class: 'fieldset' }, h('legend', { class: 'fieldset-legend text-xs font-medium opacity-75' }, label), ctl,
+		o.hint && h('p', { class: 'label text-xs whitespace-normal leading-snug opacity-70' }, o.hint));
 	el.input = input;
+	el.pre = pre;
 	return el;
 }
 
 export function toggle(label, checked, hint) {
 	const input = h('input', { type: 'checkbox', class: 'toggle toggle-primary mt-0.5', checked });
-	const el = h('label', { class: 'flex items-start gap-3 py-1 cursor-pointer' }, input,
-		h('span', {}, h('span', { class: 'font-medium' }, label), hint && h('span', { class: 'block text-sm opacity-70' }, hint)));
+	const el = h('label', { class: `flex ${hint ? 'items-start' : 'items-center'} gap-3 py-1 cursor-pointer` }, input,
+		h('span', { class: 'text-sm' }, h('span', { class: 'font-medium' }, label), hint && h('span', { class: 'block text-xs opacity-70 mt-0.5 leading-snug' }, hint)));
 	el.input = input;
 	return el;
 }
@@ -164,8 +176,8 @@ export function toggle(label, checked, hint) {
 export function modal(title, body, buttons = [ [ 'OK', 'btn-primary', true ] ]) {
 	return new Promise(resolve => {
 		const dlg = h('dialog', { class: 'modal modal-bottom sm:modal-middle' },
-			h('div', { class: 'modal-box' },
-				title && h('h3', { class: 'text-lg font-bold mb-3' }, title),
+			h('div', { class: 'modal-box border border-base-300' },
+				title && h('h3', { class: 'text-lg font-semibold mb-3' }, title),
 				body,
 				buttons.length > 0 && h('div', { class: 'modal-action' }, buttons.map(([ label, cls, value ]) =>
 					h('button', { type: 'button', class: `btn ${cls || ''}`, onclick: () => { dlg.close(); resolve(value); } }, label)))));
@@ -177,10 +189,10 @@ export function modal(title, body, buttons = [ [ 'OK', 'btn-primary', true ] ]) 
 
 /* a modal with a spinner and no buttons; returns { close, text(msg) } */
 export function busy(title, text) {
-	const p = h('p', { class: 'text-sm opacity-80' }, text);
-	const dlg = h('dialog', { class: 'modal' }, h('div', { class: 'modal-box text-center' },
+	const p = h('p', { class: 'text-sm opacity-75' }, text);
+	const dlg = h('dialog', { class: 'modal' }, h('div', { class: 'modal-box border border-base-300 text-center' },
 		h('span', { class: 'loading loading-spinner loading-lg text-primary' }),
-		h('h3', { class: 'text-lg font-bold mt-4' }, title), p));
+		h('h3', { class: 'text-lg font-semibold mt-4' }, title), p));
 	dlg.addEventListener('cancel', e => e.preventDefault());
 	document.body.append(dlg);
 	dlg.showModal();
@@ -218,7 +230,7 @@ export const redraw = () => dispatchEvent(new HashChangeEvent('hashchange'));
 /* a labelled select; options: [ [ value, label ] ] */
 export function choice(label, options, value) {
 	const sel = h('select', { class: 'select w-full' }, options.map(([ v, l ]) => h('option', { value: v, selected: v == value }, l)));
-	const el = h('fieldset', { class: 'fieldset' }, h('legend', { class: 'fieldset-legend text-sm' }, label), sel);
+	const el = h('fieldset', { class: 'fieldset' }, h('legend', { class: 'fieldset-legend text-xs font-medium opacity-75' }, label), sel);
 	el.input = sel;
 	return el;
 }

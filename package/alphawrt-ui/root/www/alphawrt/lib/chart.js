@@ -7,14 +7,14 @@
  * step: seconds between points (a longer jump is drawn as a gap); avg:
  * seconds per drawn point, so 24 h of minutes reads as a calm line.
  */
-import { h } from './ui.js';
+import { h, fmtClock } from './ui.js';
 
-const W = 600, H = 120;
+const W = 600, H = 128;
 
 /* bit/s, as speed tests and ISP plans say it */
-export function mbps(b) {
-	if (b == null) return '—';
-	return b < 1e6 ? `${Math.round(b / 1e3)} kbps` : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} Mbps`;
+export function mbps(b, zero) {
+	if (b == null || (zero != null && !b)) return b == null ? '—' : zero;
+	return b < 1e6 ? `${Math.max(zero != null ? 1 : 0, Math.round(b / 1e3))} kbps` : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} Mbps`;
 }
 
 /* a round axis top: 1, 2, 5, 10, 20, 50 … Mbps */
@@ -37,6 +37,7 @@ function bucket(points, avg) {
 
 /* a smooth path through the points: straight to the first, then curves through midpoints */
 function curve(xy) {
+	if (!xy.length) return '';
 	if (xy.length < 3) return xy.map(([ x, y ], i) => `${i ? 'L' : 'M'}${x},${y}`).join('');
 	let d = `M${xy[0][0]},${xy[0][1]}`;
 	for (let i = 1; i < xy.length - 1; i++)
@@ -44,41 +45,56 @@ function curve(xy) {
 	return d + `L${xy.at(-1)[0]},${xy.at(-1)[1]}`;
 }
 
-export function trafficChart(raw, step, { from, to, avg } = {}) {
-	const points = bucket(raw, avg), gap = Math.max(step, avg || 0) * 2.5;
+/* shared chart shell with aligned Y labels and time axis */
+export function plot(yLabels, body, from, cls = '') {
+	return h('div', { class: `grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs tabular-nums ${cls}` },
+		h('div', { class: 'flex flex-col justify-between text-right opacity-60 whitespace-nowrap select-none' }, yLabels.map(t => h('span', {}, t))),
+		body, h('span', {}),
+		h('div', { class: 'flex justify-between opacity-60' }, h('span', {}, fmtClock(from)), h('span', {}, 'now')));
+}
+
+export function trafficChart(raw, step, { from, to, avg, live, dot } = {}) {
+	let points = bucket(raw, avg);
 	to ??= points.at(-1)?.[0] ?? Date.now() / 1000;
+	if (live && points.length && to > points.at(-1)[0])
+		points = [ ...points, [ to, live[0] || 0, live[1] || 0 ] ];
 	from ??= points[0]?.[0] ?? to - step;
-	const max = top(Math.max(1, ...points.map(p => Math.max(p[1] || 0, p[2] || 0)))), span = Math.max(to - from, step);
-	const X = t => +((t - from) / span * W).toFixed(1), Y = v => +(H - (v || 0) / max * (H - 4)).toFixed(1);
+	const gap = Math.max(step, avg || 0) * 2.5;
+	const max = top(Math.max(1, ...points.map(p => Math.max(p[1] || 0, p[2] || 0)), live?.[0] || 0, live?.[1] || 0));
+	const span = Math.max(to - from, step);
+	const X = t => +Math.max(0, Math.min(W, (t - from) / span * W)).toFixed(1);
+	const Y = v => +(H - 2 - (v || 0) / max * (H - 8)).toFixed(1);
 
 	const runs = [];
 	points.forEach((p, i) => {
 		if (!i || p[0] - points[i - 1][0] > gap) runs.push([]);
 		runs.at(-1).push(p);
 	});
-	const path = k => runs.map(r => curve(r.map(p => [ X(p[0]), Y(p[k]) ]))).join('');
-	const area = runs.map(r => curve(r.map(p => [ X(p[0]), Y(p[1]) ])) + `L${X(r.at(-1)[0])},${H}L${X(r[0][0])},${H}Z`).join('');
+	const path = k => runs.filter(r => r.length > 1).map(r => curve(r.map(p => [ X(p[0]), Y(p[k]) ]))).join('');
+	const area = runs.filter(r => r.length > 1).map(r => curve(r.map(p => [ X(p[0]), Y(p[1]) ])) + `L${X(r.at(-1)[0])},${H - 2}L${X(r[0][0])},${H - 2}Z`).join('');
+	const lastPt = points.at(-1), prim = 'var(--color-primary)';
 
-	const box = h('div', { class: 'relative h-28 sm:h-32 touch-pan-y' });
-	box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="absolute inset-0 w-full h-full overflow-visible" role="img" aria-label="Download and upload">` +
-		`<line x1="0" x2="${W}" y1="${Y(max)}" y2="${Y(max)}" stroke="currentColor" stroke-opacity=".08" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>` +
-		`<line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="currentColor" stroke-opacity=".15" vector-effect="non-scaling-stroke"/>` +
-		`<path d="${area}" fill="var(--color-primary)" fill-opacity=".14"/>` +
-		`<path d="${path(1)}" fill="none" stroke="var(--color-primary)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
-		`<path d="${path(2)}" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
-		`<line class="aw-cursor" y1="0" y2="${H}" stroke="currentColor" stroke-opacity=".35" vector-effect="non-scaling-stroke" visibility="hidden"/></svg>`;
-	box.append(h('span', { class: 'absolute left-0 top-0 -translate-y-full pb-0.5 text-xs opacity-50 tabular-nums' }, mbps(max)));
+	const box = h('div', { class: 'relative h-28 sm:h-32 touch-pan-y select-none' });
+	box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="block w-full h-full overflow-visible" role="img" aria-label="Download and upload">` +
+		`<g stroke="currentColor" vector-effect="non-scaling-stroke"><path d="M0,${Y(max)}H${W}M0,${Y(max / 2)}H${W}" stroke-opacity=".08" stroke-dasharray="3 4"/><path d="M0,${H - 2}H${W}" stroke-opacity=".15"/></g>` +
+		(area ? `<path d="${area}" fill="${prim}" fill-opacity=".12"/>` : '') +
+		(path(1) ? `<path d="${path(1)}" fill="none" stroke="${prim}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` : '') +
+		(path(2) ? `<path d="${path(2)}" fill="none" stroke="currentColor" stroke-opacity=".4" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` : '') +
+		`<line class="aw-cursor" y1="0" y2="${H - 2}" stroke="currentColor" stroke-opacity=".35" vector-effect="non-scaling-stroke" visibility="hidden"/></svg>`;
+	if (lastPt && (dot || points.length == 1))
+		box.append(h('span', { class: 'size-2 rounded-full bg-primary absolute pointer-events-none',
+			style: `left:${(X(lastPt[0]) / W * 100).toFixed(2)}%;top:${(Y(lastPt[1]) / H * 100).toFixed(2)}%;transform:translate(-50%,-50%)` }));
 
-	const tip = h('div', { class: 'absolute top-0 z-10 hidden rounded-box bg-base-100 border border-base-300 px-2.5 py-1.5 text-xs tabular-nums whitespace-nowrap pointer-events-none' });
+	const tip = h('div', { class: 'aw-well absolute top-0 z-10 hidden bg-base-100 shadow-sm px-2.5 py-1.5 tabular-nums whitespace-nowrap pointer-events-none' });
 	box.append(tip);
 	const cursor = box.querySelector('.aw-cursor');
 	const show = e => {
 		if (!points.length) return;
-		const r = box.getBoundingClientRect(), t = from + (e.clientX - r.left) / r.width * span;
+		const r = box.getBoundingClientRect(), t = from + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * span;
 		const p = points.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a), x = X(p[0]);
 		cursor.setAttribute('x1', x); cursor.setAttribute('x2', x); cursor.setAttribute('visibility', 'visible');
-		tip.replaceChildren(h('div', { class: 'opacity-60' }, new Date(p[0] * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: span < 3600 ? '2-digit' : undefined })),
-			h('div', {}, h('span', { class: 'text-primary' }, '↓ '), mbps(p[1])), h('div', { class: 'opacity-70' }, '↑ ', mbps(p[2])));
+		tip.replaceChildren(h('div', { class: 'opacity-60 mb-1' }, fmtClock(p[0], span < 3600)),
+			h('div', {}, h('span', { class: 'text-primary font-medium' }, '↓ '), mbps(p[1])), h('div', { class: 'opacity-70' }, '↑ ', mbps(p[2])));
 		tip.classList.remove('hidden');
 		tip.style.cssText = x > W * 0.6 ? `right:${100 - x / W * 100}%;margin-right:8px` : `left:${x / W * 100}%;margin-left:8px`;
 	};
@@ -86,7 +102,5 @@ export function trafficChart(raw, step, { from, to, avg } = {}) {
 	box.addEventListener('pointerdown', show);
 	box.addEventListener('pointerleave', () => { tip.classList.add('hidden'); cursor.setAttribute('visibility', 'hidden'); });
 
-	const at = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-	return h('div', { class: 'pt-4' }, box,
-		h('div', { class: 'flex justify-between text-xs opacity-50 tabular-nums mt-1' }, h('span', {}, at(from)), h('span', {}, 'now')));
+	return plot([ mbps(max), mbps(max / 2), '0' ], box, from, 'pt-2');
 }

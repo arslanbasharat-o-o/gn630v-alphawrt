@@ -17,36 +17,36 @@
 @plugin "./.cache/daisyui.mjs" {
 	themes: false;
 	logs: false;
-	exclude: tab, steps, list, range, status, filter, dropdown, rootscrollgutter, checkbox;
+	exclude: tab, steps, list, range, status, filter, dropdown, rootscrollgutter, checkbox, footer, swap, mask, table;
 }
 
-/* the new logo's palette: blue #1f6fe5 / #5aa2ff, red #c41e3a / #ff5a6e */
+/* palette: Corbel neutral slate surfaces (#eef2f5 / #fbfcfd, dark #0c1216 / #172129) with #2a6f9a / #79b6e3 primary and AlphaWRT crimson */
 @plugin "./.cache/daisyui-theme.mjs" {
 	name: "alphawrt";
 	default: true;
 	color-scheme: light;
-	--color-base-100: #ffffff;
-	--color-base-200: #f3f5f8;
-	--color-base-300: #e2e6ed;
-	--color-base-content: #1c1d21;
-	--color-primary: #1f6fe5;
+	--color-base-100: #fbfcfd;
+	--color-base-200: #eef2f5;
+	--color-base-300: #dde4ea;
+	--color-base-content: #14202a;
+	--color-primary: #2a6f9a;
 	--color-primary-content: #ffffff;
-	--color-secondary: #5b6472;
+	--color-secondary: #4c5a65;
 	--color-secondary-content: #ffffff;
 	--color-accent: #c41e3a;
 	--color-accent-content: #ffffff;
-	--color-neutral: #1c1d21;
-	--color-neutral-content: #f3f4f6;
-	--color-info: #1f6fe5;
+	--color-neutral: #14202a;
+	--color-neutral-content: #f3f7f8;
+	--color-info: #2a6f9a;
 	--color-info-content: #ffffff;
-	--color-success: #15803d;
+	--color-success: #22735c;
 	--color-success-content: #ffffff;
-	--color-warning: #b45309;
+	--color-warning: #a16207;
 	--color-warning-content: #ffffff;
-	--color-error: #d92d20;
+	--color-error: #b1412a;
 	--color-error-content: #ffffff;
-	--radius-selector: 1rem;
-	--radius-field: 0.5rem;
+	--radius-selector: 0.5rem;
+	--radius-field: 0.625rem;
 	--radius-box: 1rem;
 	--size-selector: 0.25rem;
 	--size-field: 0.25rem;
@@ -59,28 +59,28 @@
 	name: "alphawrt-dark";
 	prefersdark: true;
 	color-scheme: dark;
-	--color-base-100: #1a1b20;
-	--color-base-200: #121317;
-	--color-base-300: #2c2e36;
-	--color-base-content: #f3f4f6;
-	--color-primary: #5aa2ff;
-	--color-primary-content: #0b1220;
-	--color-secondary: #9aa3b2;
-	--color-secondary-content: #121317;
+	--color-base-100: #172129;
+	--color-base-200: #0c1216;
+	--color-base-300: #25333e;
+	--color-base-content: #e8eef1;
+	--color-primary: #79b6e3;
+	--color-primary-content: #0c1216;
+	--color-secondary: #a7b3bb;
+	--color-secondary-content: #0c1216;
 	--color-accent: #ff5a6e;
 	--color-accent-content: #1a0a0d;
-	--color-neutral: #f3f4f6;
-	--color-neutral-content: #1c1d21;
-	--color-info: #5aa2ff;
-	--color-info-content: #0b1220;
+	--color-neutral: #e8eef1;
+	--color-neutral-content: #14202a;
+	--color-info: #79b6e3;
+	--color-info-content: #0c1216;
 	--color-success: #4ade80;
 	--color-success-content: #052e12;
 	--color-warning: #fbbf24;
 	--color-warning-content: #2a1a00;
 	--color-error: #f87171;
 	--color-error-content: #2a0505;
-	--radius-selector: 1rem;
-	--radius-field: 0.5rem;
+	--radius-selector: 0.5rem;
+	--radius-field: 0.625rem;
 	--radius-box: 1rem;
 	--size-selector: 0.25rem;
 	--size-field: 0.25rem;
@@ -94,11 +94,25 @@
 .logo-b { fill: var(--color-primary); }
 .logo-t { stroke: var(--color-base-content); }
 
-/* current page: a white row with a thin blue mark, not a filled pill */
+h1, h2 { letter-spacing: -0.015em; }
+.card { box-shadow: 0 1px 0 rgba(255, 255, 255, .65) inset, 0 12px 28px -22px rgba(20, 32, 42, .22); }
+.grid > .card { height: 100%; }
+.card-body > div:last-child:has(.card-actions) { flex: 1 1 auto; display: flex; flex-direction: column; gap: 0.75rem; }
+.card-body .card-actions { margin-top: auto; padding-top: 0.75rem; border-top: 1px solid color-mix(in oklab, var(--color-base-content) 8%, transparent); align-items: center; }
+.fieldset { padding-block: 0.25rem; }
+.progress { height: 0.4375rem; }
 .menu { --menu-active-bg: var(--color-base-100); --menu-active-fg: var(--color-base-content); }
-.menu .menu-active { box-shadow: inset 2px 0 0 var(--color-primary); font-weight: 600; }
-
-/* fibre topology: the service lanes pulse along the path (lib/topology.js) */
+.menu .menu-active { box-shadow: 0 1px 2px rgba(20, 32, 42, .08), 0 0 0 1px var(--color-base-300); font-weight: 500; }
+.join:has(.join-item) { background: var(--color-base-200); padding: 2px; border-radius: var(--radius-box); border: 1px solid var(--color-base-300); gap: 2px; }
+.join > .join-item { border: 0; border-radius: var(--radius-field); }
+.join > .join-item.btn-active { background: var(--color-base-100); color: var(--color-base-content); box-shadow: 0 1px 2px rgba(20, 32, 42, .1); }
+.aw-well { background: color-mix(in oklab, var(--color-base-content) 4%, var(--color-base-100)); border: 1px solid var(--color-base-300); border-radius: var(--radius-field); }
+.aw-dev-row { width: 100%; padding-left: 3rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+@media (min-width: 640px) { .aw-dev-row { width: auto; padding-left: 0; flex-direction: column; align-items: flex-end; gap: 0.125rem; } }
 .aw-pulse { stroke-dasharray: 3 13; animation: aw-flow 1.2s linear infinite; }
+@media (prefers-reduced-motion: no-preference) {
+	.btn { transition: transform .12s cubic-bezier(.22,1,.36,1), background-color .15s, border-color .15s, color .15s; }
+	.btn:active:not(:disabled):not(.btn-disabled) { transform: scale(.98); }
+}
 @keyframes aw-flow { to { stroke-dashoffset: -16; } }
 @media (prefers-reduced-motion: reduce) { .aw-pulse { animation: none; } }

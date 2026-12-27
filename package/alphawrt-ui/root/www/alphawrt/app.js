@@ -6,7 +6,7 @@
  * pages/ exporting { title, render(main, ctx) }; render may return a function
  * that runs every 5 s while the page is open and the tab is visible.
  */
-import { h, icon, logo, alert, toast, MODES } from './lib/ui.js';
+import { h, icon, logo, alert, toast, heading, MODES } from './lib/ui.js';
 import { call, login, logout, loggedIn, onLogout, uci, readClock, AuthError, NetError } from './lib/rpc.js';
 
 const LUCI = '/cgi-bin/luci/';
@@ -28,7 +28,7 @@ const NAV = [
 ];
 /* menu items with a small heading before each new group */
 const grouped = (list, item) => list.flatMap((n, i) => [
-	n[3] && n[3] != list[i - 1]?.[3] && h('li', { class: 'menu-title pt-4 pb-1 text-xs' }, n[3]),
+	n[3] && n[3] != list[i - 1]?.[3] && h('li', { class: 'menu-title pt-4 pb-1 text-xs font-medium opacity-50' }, n[3]),
 	item(n)
 ]);
 const DOCK = [ 'home', 'wifi', 'devices', 'more' ];
@@ -55,8 +55,8 @@ const dock = () => hasWifi() ? DOCK : DOCK.map(id => id == 'wifi' ? (noNetwork()
 const THEMES = { '': [ 'Auto', 'auto' ], light: [ 'Light', 'sun' ], dark: [ 'Dark', 'moon' ] }, NEXT = { '': 'light', light: 'dark', dark: '' };
 const getTheme = () => { try { return localStorage.getItem('alphawrt-theme') || ''; } catch (e) { return ''; } };
 function themeButton(cls) {
-	const draw = b => b.replaceChildren(icon(THEMES[getTheme()][1]), h('span', { class: cls ? null : 'sr-only' }, `Theme: ${THEMES[getTheme()][0]}`));
-	const b = h('button', { type: 'button', 'data-theme-button': '', class: cls || 'btn btn-ghost btn-sm btn-square', title: 'Light or dark', onclick: () => {
+	const draw = b => b.replaceChildren(icon(THEMES[getTheme()][1], 'size-4 shrink-0'), h('span', { class: cls ? null : 'sr-only' }, THEMES[getTheme()][0]));
+	const b = h('button', { type: 'button', 'data-theme-button': '', class: cls || 'btn btn-ghost btn-sm btn-square', title: `Theme: ${THEMES[getTheme()][0]}`, onclick: () => {
 		const t = NEXT[getTheme()];
 		try { t ? localStorage.setItem('alphawrt-theme', t) : localStorage.removeItem('alphawrt-theme'); } catch (e) {}
 		if (t) document.documentElement.dataset.theme = t == 'dark' ? 'alphawrt-dark' : 'alphawrt';
@@ -81,28 +81,31 @@ async function boxLine(el) {
 		mode == 'bridge' || mode == 'ap' ? null : call('network.interface', 'status', { interface: 'wan' }).catch(() => null) ]);
 	const model = (b.model || '').replace(/^\S+\s+/, ''), short = (MODES[mode] || mode).replace(/ \(.*/, '');
 	el.replaceChildren(h('span', {}, [ model, short ].filter(Boolean).join(' · ')),
-		wan ? h('span', { class: wan.up ? 'text-success' : 'text-warning' }, ' · ● ', wan.up ? 'online' : 'offline') : '');
+		wan ? h('span', { class: `inline-flex items-center gap-1 ml-1 ${wan.up ? 'text-success' : 'text-warning'}` },
+			'·', h('span', { class: `size-2 rounded-full ${wan.up ? 'bg-success' : 'bg-warning'}`, 'aria-hidden': 'true' }), wan.up ? 'Online' : 'Offline') : '');
 }
 
 function shell(page, main) {
-	const link = ([ id, label, ic ], cls) => h('a', { href: `#/${id}`, class: cls, 'aria-current': id == page ? 'page' : null }, icon(ic), label);
+	const link = ([ id, label, ic ], cls) => h('a', { href: `#/${id}`, class: cls, 'aria-current': id == page ? 'page' : null }, icon(ic, 'size-4 shrink-0'), label);
 	const who = h('div', { class: 'text-xs opacity-60 mt-1 min-h-4' });
 	boxLine(who);
-	const quiet = 'inline-flex items-center gap-1 opacity-70 hover:opacity-100';
-	return h('div', { class: 'lg:flex' },
+	const quiet = 'inline-flex items-center gap-1 opacity-70 hover:opacity-100 whitespace-nowrap';
+	return h('div', { class: 'lg:flex min-h-dvh' },
 		h('aside', { class: 'hidden lg:flex flex-col w-60 shrink-0 h-dvh sticky top-0 bg-base-200 border-r border-base-300 px-3 py-5' },
 			h('a', { href: '#/home', class: 'block px-3 mb-5' }, logo('h-8 w-auto'), who),
-			h('ul', { class: 'menu w-full gap-0.5 p-0 text-[0.95rem] overflow-y-auto flex-nowrap' }, grouped(nav(), n => h('li', {}, link(n, n[0] == page ? 'menu-active' : null)))),
-			h('div', { class: 'mt-auto pt-4 px-3 flex flex-wrap gap-x-4 gap-y-1 text-sm' },
+			h('ul', { class: 'menu w-full gap-0.5 p-0 text-sm overflow-y-auto flex-nowrap' }, grouped(nav(), n => h('li', {}, link(n, n[0] == page ? 'menu-active' : null)))),
+			h('div', { class: 'mt-auto pt-4 px-2 border-t border-base-300 flex items-center justify-between gap-2 text-xs' },
 				themeButton(quiet),
 				h('a', { href: LUCI, class: quiet }, 'Advanced'),
 				h('a', { href: '#/logout', class: quiet }, 'Log out'))),
-		h('div', { class: 'flex-1 min-w-0' },
+		h('div', { class: 'flex-1 min-w-0 flex flex-col' },
 			h('header', { class: 'lg:hidden sticky top-0 z-10 flex items-center h-14 px-4 bg-base-100 border-b border-base-300' },
 				h('a', { href: '#/home' }, logo('h-7 w-auto')),
 				h('a', { href: '#/setup', class: 'btn btn-ghost btn-sm ml-auto text-primary' }, icon('wand'), 'Quick Setup'),
 				h('span', { class: '-mr-2' }, themeButton())),
-			main),
+			main,
+			h('div', { role: 'contentinfo', class: 'mx-auto w-full max-w-5xl px-4 pt-2 pb-24 lg:px-8 lg:py-5 flex items-center justify-between text-xs opacity-60' },
+				h('span', {}, 'AlphaWRT'), h('a', { href: LUCI, class: 'link link-hover' }, 'Advanced settings'))),
 		h('nav', { class: 'dock lg:hidden bg-base-100 border-t border-base-300', 'aria-label': 'Main' }, dock().map(id => {
 			const [ , label, ic ] = NAV.find(n => n[0] == id) || [ 'more', 'More', 'more' ];
 			const on = id == page || (id == 'more' && !dock().includes(page));
@@ -169,7 +172,7 @@ function askAgain() {
 const more = {
 	title: 'More',
 	render(main) {
-		main.append(h('h1', { class: 'text-2xl font-bold' }, 'More'),
+		main.append(heading('More'),
 			h('ul', { class: 'menu w-full bg-base-100 rounded-box border border-base-300 text-base' },
 				grouped(nav().filter(n => !dock().includes(n[0])), ([ id, label, ic ]) => h('li', {}, h('a', { href: `#/${id}` }, icon(ic), label))),
 				h('li', {}, h('a', { href: LUCI }, icon('external'), 'Advanced settings (LuCI)')),
@@ -181,7 +184,7 @@ const more = {
 const later = (title, path) => ({
 	title,
 	render(main) {
-		main.append(h('h1', { class: 'text-2xl font-bold' }, title),
+		main.append(heading(title),
 			h('div', { class: 'card bg-base-100 border border-base-300' }, h('div', { class: 'card-body' },
 				h('p', {}, 'This page is coming to the simple pages soon. Until then it’s in Advanced settings.'),
 				h('div', { class: 'card-actions' }, h('a', { href: LUCI + path, class: 'btn btn-primary btn-sm' }, `Open ${title} in Advanced`, icon('external', 'size-4'))))));
@@ -235,7 +238,7 @@ async function show() {
 		return app.replaceChildren(loginView());
 	}
 
-	const main = h('main', { class: 'mx-auto max-w-5xl px-4 pt-4 pb-28 lg:px-8 lg:py-8 space-y-4', id: 'main' });
+	const main = h('main', { class: 'mx-auto w-full max-w-5xl px-4 pt-5 pb-4 lg:px-8 lg:pt-8 lg:pb-4 space-y-5', id: 'main' });
 	const spinner = h('span', { class: 'loading loading-spinner loading-md text-primary block mx-auto my-16', 'aria-label': 'Loading' });
 	main.append(spinner);
 	app.replaceChildren(shell(page, main));
@@ -301,8 +304,6 @@ async function start() {
 		return waitForBox(main, shown);
 	}
 	syncClock();
-	/* a reload after setup's restart lands here: Quick Setup only opens from its button */
-	if (uci.get('alphawrt', 'setup', 'done') == '1' && route() == 'setup') return location.hash = '#/home';
 	if (uci.get('alphawrt', 'setup', 'done') == '0' && !sessionStorage.getItem('alphawrt-setup-offered')) {
 		sessionStorage.setItem('alphawrt-setup-offered', '1');
 		if (location.hash != '#/setup') return location.hash = '#/setup';   // the hashchange draws it

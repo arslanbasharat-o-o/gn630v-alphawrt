@@ -7,12 +7,11 @@
  * names on the main network (multi-SSID). On WS3's
  * alphawrt.wifi backend (contract v2: side-session notes ws3-wifi-contract.md).
  */
-import { h, icon, badge, card, field, toggle, choice, modal, toast, redraw, fmtTime, more } from '../lib/ui.js';
+import { h, icon, badge, card, field, toggle, choice, modal, toast, heading, fmtTime, more, BAND } from '../lib/ui.js';
 import { call, maybe, uci, boxNow } from '../lib/rpc.js';
-import { save } from '../lib/apply.js';
+import { apply } from '../lib/apply.js';
 import { qrSvg, wifiQr } from '../lib/qr.js';
 
-const BAND = { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' };
 const SECURITY = [ [ 'wpa2-wpa3', 'WPA2 + WPA3 (recommended)' ], [ 'wpa2', 'WPA2 only (printers and older devices)' ], [ 'wpa3', 'WPA3 only' ] ];
 const ENCRYPTION = { wpa2: 'psk2', 'wpa2-wpa3': 'sae-mixed', wpa3: 'sae' };
 
@@ -34,7 +33,7 @@ export default {
 
 	async render(main) {
 		const [ st ] = await Promise.all([ maybe('alphawrt.wifi', 'status', {}, null), uci.load('wireless', 'usteer', 'firewall', 'network') ]);
-		main.append(h('h1', { class: 'text-2xl font-bold' }, 'Wi-Fi'));
+		main.append(heading('Wi-Fi'));
 		if (!st || !st.bands)
 			return main.append(card('wifi', 'Wi-Fi', badge('off', 'Unavailable'),
 				h('p', { class: 'text-sm opacity-70' }, 'Wi-Fi status backend is not available on this image.')));
@@ -49,9 +48,9 @@ export default {
 				viaRouter ? `They reach the internet through your router at ${viaRouter}.`
 					: 'They have no internet: to give them internet through your router, run Quick Setup again and keep this box’s Wi-Fi on.'));
 
-		const together = toggle('Same name and password on both bands', st.same_name, 'Phones and laptops pick the faster band by themselves.');
+		const together = toggle('Same name and password on both bands', st.same_name);
 		const pw = (label, value, sec) => field(label, { value: value || '', password: true, autocomplete: 'new-password',
-			hint: sec == 'wpa3' ? '8 to 63 characters. WPA3 only: older devices may not connect.' : sec == 'wpa2-wpa3' ? '8 to 63 characters. If a printer or older device won’t connect, choose WPA2 only.' : '8 to 63 characters.' });
+			hint: sec == 'wpa3' ? '8–63 characters · WPA3 only.' : sec == 'wpa2-wpa3' ? '8–63 characters · WPA2 for older devices.' : '8–63 characters.' });
 		/* the out-of-box names ("AlphaWRT <model> 2.4G" / "… 5G"): one name without "2.4G" */
 		const m = /^(AlphaWRT .+) 2\.4G$/.exec(bands[0].ssid || ''), oneName = m && bands[1]?.ssid == `${m[1]} 5G` ? m[1] : bands[0].ssid;
 		const shared = { ssid: field('Network name', { value: oneName || '', maxlength: 32 }), key: pw('Password', bands[0].key),
@@ -94,11 +93,10 @@ export default {
 			p.fold.body.append(radio(p), p.info);
 		}
 
-		const steer = st.band_steering?.installed && toggle('Steer devices to the best band', st.band_steering.enabled,
-			'Moves phones and laptops to the faster band when they’re close enough.');
+		const steer = st.band_steering?.installed && toggle('Steer devices to the best band', st.band_steering.enabled, 'Moves capable clients to the faster band.');
 
 		const g = st.guest || {};
-		const guest = { on: toggle('Guest Wi-Fi on', g.enabled, 'Guests get the Internet but can’t see your devices or this box.'),
+		const guest = { on: toggle('Guest Wi-Fi on', g.enabled, 'Isolated from your home network.'),
 			ssid: field('Guest network name', { value: g.ssid || `${(bands[0].ssid || 'AlphaWRT').replace(/ 2\.4G$/, '')}-Guest`, maxlength: 32 }),
 			key: pw('Guest password', g.key), sec: choice('Security', SECURITY, secOf(g.security)) };
 		if (!g.available) for (const x of Object.values(guest)) x.input.disabled = true;
@@ -113,7 +111,7 @@ export default {
 		const extrasCard = () => card('wifi', 'More Wi-Fi names', extras.length ? badge('ok', `${extras.reduce((n, r) => n + (r.x.clients || 0), 0)} connected`) : null,
 			h('div', { class: 'flex flex-col gap-4' },
 				h('p', { class: 'text-sm opacity-70' }, 'Extra names on your home network, each with its own password (kids, smart-home gadgets). For visitors, use Guest Wi-Fi.'),
-				extras.map((r, i) => h('div', { class: 'border border-base-300 rounded-box p-3' }, r.on, r.ssid, r.key, h('div', { class: 'grid grid-cols-2 gap-3' }, r.sec, r.band),
+				extras.map((r, i) => h('div', { class: 'aw-well p-3' }, r.on, r.ssid, r.key, h('div', { class: 'grid grid-cols-2 gap-3' }, r.sec, r.band),
 					h('div', { class: 'card-actions justify-end mt-2' },
 						r.x.enabled && r.x.ssid && qrButton(r.x.ssid, r.x.key),
 						!fromMain && h('button', { type: 'button', class: 'btn btn-ghost btn-sm text-error', onclick: () => { extras.splice(i, 1); draw(); } }, 'Remove')))),
@@ -129,22 +127,25 @@ export default {
 			for (const x of [ together, shared.ssid, shared.key, shared.sec, ...per.flatMap(p => [ p.on, p.ssid, p.key, p.sec ]),
 				...extras.flatMap(r => [ r.on, r.ssid, r.key, r.sec, r.band ]) ]) x.input.disabled = true;
 		}
-		const body = h('div', { class: 'grid gap-4 lg:grid-cols-2 items-start' });
-		const guestCard = () => card('wifi', 'Guest Wi-Fi', g.enabled ? badge('ok', `${g.clients || 0} connected`) : badge('off', 'Off'),
-			h('div', { class: g.available ? '' : 'opacity-50' }, guest.on, guest.ssid, guest.key, guest.sec,
-				!g.available && h('p', { class: 'text-sm mt-2' }, g.reason == 'bridge' ? 'Your own router handles guest Wi-Fi in bridge mode.' : g.reason == 'ap' ? 'This box is a mesh access point: guest Wi-Fi comes from the main box. Turn it on and set it there.' : 'Guest Wi-Fi isn’t available right now.'),
-				g.enabled && h('div', { class: 'card-actions justify-end mt-3' }, qrButton(g.ssid, g.key))));
-		/* two columns: the two bands always share a row, and the guest card
-		 * sits beside the tall card it matches */
-		const extrasBox = h('div');
+		const body = h('div', { class: 'grid gap-4 lg:grid-cols-2' });
+		const guestCard = wide => {
+			const c = card('wifi', 'Guest Wi-Fi', g.enabled ? badge('ok', `${g.clients || 0} connected`) : badge('off', 'Off'),
+				h('div', { class: g.available ? '' : 'opacity-50' }, guest.on, guest.ssid, guest.key, guest.sec,
+					!g.available && h('p', { class: 'text-sm mt-2' }, g.reason == 'bridge' ? 'Your own router handles guest Wi-Fi in bridge mode.' : g.reason == 'ap' ? 'Guest Wi-Fi is managed on the main box.' : 'Guest Wi-Fi isn’t available right now.'),
+					g.enabled && h('div', { class: 'card-actions justify-end' }, qrButton(g.ssid, g.key))));
+			if (wide) c.classList.add('lg:col-span-2');
+			return c;
+		};
+		/* two columns: matching pairs stretch to equal height cleanly */
+		const extrasBox = h('div', { class: 'lg:col-span-2' });
 		const draw = () => extrasBox.replaceChildren(extrasCard()) || body.replaceChildren(...[
 			together.input.checked && card('wifi', 'Your Wi-Fi', null, h('div', {}, shared.ssid, shared.key, shared.sec,
-				h('div', { class: 'card-actions justify-end mt-3' }, qrButton(bands[0].ssid, bands[0].key)))),
-			together.input.checked && guestCard(),
+				h('div', { class: 'card-actions justify-end' }, qrButton(bands[0].ssid, bands[0].key)))),
+			together.input.checked && guestCard(false),
 			per.map(p => card('wifi', BAND[p.b.band] || p.b.band, p.b.enabled ? badge('ok', `${p.b.clients} connected`) : badge('off', 'Off'),
 				h('div', {}, p.on, !together.input.checked && [ p.ssid, p.key, p.sec ], p.fold,
-					!together.input.checked && p.b.enabled && h('div', { class: 'card-actions justify-end mt-3' }, qrButton(p.b.ssid, p.b.key))))),
-			!together.input.checked && guestCard()
+					!together.input.checked && p.b.enabled && h('div', { class: 'card-actions justify-end' }, qrButton(p.b.ssid, p.b.key))))),
+			!together.input.checked && guestCard(per.length % 2 == 0)
 		].flat().filter(Boolean));
 		/* what was just changed for both bands stays when they are set apart */
 		const was = Object.fromEntries(Object.entries(shared).map(([ k, f ]) => [ k, f.input.value ]));
@@ -156,10 +157,10 @@ export default {
 
 		const button = h('button', { class: 'btn btn-primary w-full sm:w-auto sm:px-8' }, 'Save');
 		button.addEventListener('click', () => this.save(st, per, together.input.checked, shared, steer, guest, extras).catch(e => toast('bad', e.message)));
-		/* extra names and band steering fold away (draw() refreshes the extra names) */
 		const fold = more('wifi');
-		fold.body.append(...[ extrasBox, steer && card('wifi', 'Band steering', null, steer) ].filter(Boolean));
-		main.append(h('div', { class: 'card bg-base-100 border border-base-300' }, h('div', { class: 'card-body p-5' }, together)),
+		fold.body.append(extrasBox);
+		main.append(h('div', { class: 'card bg-base-100 border border-base-300' }, h('div', { class: 'card-body px-5 py-4' },
+			h('div', { class: `grid gap-x-6 gap-y-2 items-center ${steer ? 'sm:grid-cols-2' : ''}` }, together, steer))),
 			body, fold, h('div', { class: 'flex justify-end' }, button));
 	},
 
@@ -237,8 +238,6 @@ export default {
 
 		/* a browser on a network whose name, password or security just changed can never confirm,
 		 * so that save goes through without rollback; everything else keeps the 30 s safety net */
-		const ok = await save(ops, { rollback: !cutsOff, what: 'Saving Wi-Fi' });
-		toast(ok ? 'ok' : 'warn', ok ? 'Saved. Devices reconnect with the new settings.' : 'The box didn’t confirm the change, so it was undone.');
-		redraw();
+		await apply(ops, 'Saved. Devices reconnect with the new settings.', { rollback: !cutsOff, what: 'Saving Wi-Fi' });
 	}
 };

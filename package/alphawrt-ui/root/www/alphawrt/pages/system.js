@@ -7,7 +7,7 @@
  * and restores run only through /usr/libexec/alphawrt-ui/flash, never with
  * --force (issue 0005).
  */
-import { h, icon, rows, card, field, toggle, modal, busy, toast, redraw, fmtTime, MODES } from '../lib/ui.js';
+import { h, icon, rows, card, field, toggle, modal, busy, toast, redraw, heading, MODES } from '../lib/ui.js';
 import { call, maybe, uci, upload, sessionId, NetError } from '../lib/rpc.js';
 import { awaitReconnect } from '../lib/apply.js';
 import { usage } from '../lib/stats.js';
@@ -68,22 +68,24 @@ export default {
 				: mode != 'ap' && [ 'Box address', String(uci.get('network', 'lan', 'ipaddr') || '—').split('/')[0] ]
 		].filter(Boolean));
 
-		main.append(h('h1', { class: 'text-2xl font-bold' }, 'System'),
-			h('div', { class: 'grid gap-4 lg:grid-cols-2 items-start' },
+		const fw = this.firmware(banks, board), hasBanks = banks.a != null;
+		if (!hasBanks) fw.classList.add('lg:col-span-2');
+		main.append(heading('System'),
+			h('div', { class: 'grid gap-4 lg:grid-cols-2' },
 				card('box', 'This box', null, u.el),
 				this.password(),
-				this.firmware(banks, board),
-				banks.a != null && this.banks(banks),
+				fw,
+				hasBanks && this.banks(banks),
 				this.backup(),
 				card('info', 'Report', null, h('div', {},
-					h('p', { class: 'text-sm opacity-80' }, 'A text file on how the box is doing, with its logs, to send along when you ask for help. Passwords, names, serial numbers, MAC addresses and public IP addresses are taken out; read it through before you post it. Get it while the problem is there, before a restart.'),
-					h('div', { class: 'card-actions justify-end mt-3' }, h('button', { class: 'btn btn-ghost btn-sm', onclick: download }, 'Download report')))),
+					h('p', { class: 'text-sm opacity-80' }, 'Diagnostic snapshot and logs with secrets removed.'),
+					h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-outline btn-sm', onclick: download }, 'Download report')))),
 				card('system', 'Restart', null, h('div', {},
-					h('p', { class: 'text-sm opacity-80' }, 'Internet and Wi-Fi go away for about a minute.'),
-					h('div', { class: 'card-actions justify-end mt-3' }, h('button', { class: 'btn btn-warning btn-sm', onclick: () => restart() }, 'Restart')))),
+					h('p', { class: 'text-sm opacity-80' }, 'Reboots the router (about 1 minute).'),
+					h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-warning btn-sm', onclick: () => restart() }, 'Restart')))),
 				card('trash', 'Start over', null, h('div', {},
-					h('p', { class: 'text-sm opacity-80' }, 'Erases every setting, as on a new box. Holding the reset button for 5 seconds does the same.'),
-					h('div', { class: 'card-actions justify-end mt-3' }, h('button', { class: 'btn btn-error btn-outline btn-sm', onclick: reset }, 'Erase all settings'))))));
+					h('p', { class: 'text-sm opacity-80' }, 'Erases all settings while keeping the firmware.'),
+					h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-error btn-outline btn-sm', onclick: reset }, 'Erase all settings'))))));
 
 		const tick = u.tick;
 		await tick();
@@ -91,7 +93,7 @@ export default {
 	},
 
 	password() {
-		const pw1 = field('New password', { password: true, autocomplete: 'new-password', hint: 'At least 8 characters. Also for Advanced settings and SSH (user “root”).' });
+		const pw1 = field('New password', { password: true, autocomplete: 'new-password', hint: 'At least 8 characters (also for Advanced settings and SSH).' });
 		const pw2 = field('Type it again', { password: true, autocomplete: 'new-password' });
 		const go = async () => {
 			const a = pw1.input.value;
@@ -196,8 +198,8 @@ export default {
 				h('p', { class: 'text-sm opacity-80' }, 'This model can’t install an update from here yet. ',
 					h('a', { href: 'https://github.com/idiazraz/alphawrt-sk-g7220#readme', target: '_blank', rel: 'noopener', class: 'link link-primary' }, 'Its guide on GitHub'), ' says how.')));
 		return card('fibre', 'Firmware update', null, h('div', {}, news,
-			h('p', { class: 'text-sm opacity-80' }, 'Install a newer AlphaWRT from the file you downloaded (…tclinux-factory.bin). Your settings are kept unless you say otherwise.'),
-			h('div', { class: 'card-actions justify-end mt-3' }, h('button', { class: 'btn btn-primary btn-sm', onclick: go }, 'Choose firmware file…'))));
+			h('p', { class: 'text-sm opacity-80' }, 'Install a firmware image (…tclinux-factory.bin).'),
+			h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-primary btn-sm', onclick: go }, 'Choose firmware file…'))));
 	},
 
 	banks(banks) {
@@ -209,16 +211,14 @@ export default {
 			await restart('Restart now?', stock ? 'The box starts the stock firmware. To come back to AlphaWRT, use the stock firmware’s upgrade page or the recovery steps in the AlphaWRT guide.' : `Bank ${b.toUpperCase()} is used from the next start.`);
 			redraw();
 		};
-		return card('system', 'Firmware banks', null, h('div', {},
-			h('p', { class: 'text-sm opacity-80 mb-3' }, 'The box has two flash banks. AlphaWRT runs from one; the other usually keeps the stock firmware, so you can always go back.'),
-			h('ul', { class: 'space-y-2' }, [ 'a', 'b' ].map(b => h('li', { class: 'flex items-center gap-3 rounded-box border border-base-300 p-3' },
-				h('div', { class: 'flex-1 min-w-0' },
-					h('div', { class: 'font-medium' }, `Bank ${b.toUpperCase()}`,
-						banks.running == b && h('span', { class: 'badge badge-soft badge-success badge-sm ml-2' }, 'running'),
-						banks.next == b && banks.running != b && h('span', { class: 'badge badge-soft badge-warning badge-sm ml-2' }, 'starts next')),
-					h('div', { class: 'text-sm opacity-70 truncate' }, bankLabel(banks[b]))),
-				banks.next != b && banks[b] && banks[b] != 'no bootable image' &&
-					h('button', { class: 'btn btn-sm btn-outline', onclick: () => choose(b) }, /^AlphaWRT/.test(banks[b]) ? 'Start next' : 'Switch to stock'))))));
+		return card('system', 'Firmware banks', null, h('ul', { class: 'space-y-2' }, [ 'a', 'b' ].map(b => h('li', { class: 'aw-well flex items-center gap-3 p-3' },
+			h('div', { class: 'flex-1 min-w-0' },
+				h('div', { class: 'font-medium' }, `Bank ${b.toUpperCase()}`,
+					banks.running == b && h('span', { class: 'badge badge-soft badge-success badge-sm ml-2' }, 'running'),
+					banks.next == b && banks.running != b && h('span', { class: 'badge badge-soft badge-warning badge-sm ml-2' }, 'starts next')),
+				h('div', { class: 'text-sm opacity-70 truncate' }, bankLabel(banks[b]))),
+			banks.next != b && banks[b] && banks[b] != 'no bootable image' &&
+				h('button', { class: 'btn btn-sm btn-outline', onclick: () => choose(b) }, /^AlphaWRT/.test(banks[b]) ? 'Start next' : 'Switch to stock')))));
 	},
 
 	backup() {
@@ -252,9 +252,9 @@ export default {
 			awaitReconnect(busy('Restarting', 'This page comes back by itself when the box is up again.'), flash('restore'));
 		};
 		return card('box', 'Backup', null, h('div', {},
-			h('p', { class: 'text-sm opacity-80' }, 'A backup holds all your settings. Keep one before big changes.'),
-			h('div', { class: 'card-actions justify-end mt-3' },
-				h('button', { class: 'btn btn-ghost btn-sm', onclick: restore }, 'Restore…'),
+			h('p', { class: 'text-sm opacity-80' }, 'Download or restore box settings.'),
+			h('div', { class: 'card-actions justify-end' },
+				h('button', { class: 'btn btn-outline btn-sm', onclick: restore }, 'Restore…'),
 				h('button', { class: 'btn btn-primary btn-sm', onclick: download }, 'Download backup'))));
 	}
 };

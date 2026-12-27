@@ -6,9 +6,9 @@
  * Below it, Tailscale when the build has it (luci-app-tailscale-community's
  * rpcd object "tailscale"; the GN630V's flash is too small for it).
  */
-import { h, icon, badge, alert, card, rows, field, modal, toast, copyText, redraw } from '../lib/ui.js';
+import { h, icon, badge, alert, card, rows, field, modal, toast, copyText, heading } from '../lib/ui.js';
 import { call, maybe, uci, list, natted, routerInFront, ddnsStatus, boxNow } from '../lib/rpc.js';
-import { save } from '../lib/apply.js';
+import { apply } from '../lib/apply.js';
 import { qrSvg } from '../lib/qr.js';
 import line from '../lib/line.js';
 
@@ -54,16 +54,16 @@ export default {
 		await uci.load('network', 'firewall', 'alphawrt');
 
 		const wgInstalled = await maybe('luci.wireguard', 'getWgInstances', {}, null) !== null;
-		const content = h('div', { class: 'grid gap-4 lg:grid-cols-2 items-start' });
-		main.append(h('h1', { class: 'text-2xl font-bold' }, 'VPN'),
-			h('p', { class: 'text-sm opacity-70' }, 'An encrypted tunnel back to your home network from anywhere.'),
-			content);
+		const content = h('div', { class: 'grid gap-4 lg:grid-cols-2' });
+		main.append(heading('VPN'), content);
 
 		if (!wgInstalled) {
-			content.append(card('vpn', 'WireGuard', badge('warn', 'Not installed'), h('div', { class: 'space-y-3' },
-				h('p', { class: 'text-sm opacity-80' }, 'WireGuard isn’t in this build, so this box can’t be a VPN server.'),
+			const c = card('vpn', 'WireGuard', badge('warn', 'Not installed'), h('div', {},
+				h('p', { class: 'text-sm opacity-80' }, 'WireGuard isn’t in this build.'),
 				h('div', { class: 'card-actions justify-end' },
-					h('a', { href: '/cgi-bin/luci/', class: 'btn btn-ghost btn-sm text-primary' }, 'Advanced settings', icon('external', 'size-4'))))));
+					h('a', { href: '/cgi-bin/luci/', class: 'btn btn-ghost btn-sm text-primary' }, 'Advanced settings', icon('external', 'size-4')))));
+			c.classList.add('lg:col-span-2');
+			content.append(c);
 			return;
 		}
 
@@ -117,10 +117,12 @@ export default {
 	},
 
 	setupCard() {
-		return card('vpn', 'WireGuard', badge('off', 'Off'), h('div', { class: 'space-y-3' },
-			h('p', { class: 'text-sm opacity-80' }, 'An encrypted tunnel back home: safe on public Wi-Fi, and your NAS and servers from anywhere.'),
+		const c = card('vpn', 'WireGuard', badge('off', 'Off'), h('div', {},
+			h('p', { class: 'text-sm opacity-80' }, 'Set up a private encrypted tunnel back to your home network.'),
 			h('div', { class: 'card-actions justify-end' },
 				h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: () => this.enableServer() }, 'Set up WireGuard'))));
+		c.classList.add('lg:col-span-2');
+		return c;
 	},
 
 	serverCard(wg, serverPub, endpoint, running) {
@@ -138,14 +140,7 @@ export default {
 			h('button', { type: 'button', class: `btn btn-sm ${off ? 'btn-primary' : 'btn-outline'}`, onclick: () => this.power(off) }, off ? 'Turn on' : 'Turn off'))));
 	},
 
-	async commit(ops, what, done) {
-		const ok = await save(ops, { what }).catch(e => { toast('bad', e.message); return null; });
-		if (ok === false) return toast('warn', 'The box didn’t confirm the change, so it was undone.');
-		if (ok) {
-			toast('ok', done);
-			redraw();
-		}
-	},
+	commit(ops, what, done) { return apply(ops, done, { what }); },
 
 	/* off keeps the keys and the devices; the tunnel goes away and its port closes */
 	async power(on) {
@@ -402,15 +397,17 @@ export default {
 			redraw();
 		};
 		const b = running ? badge('ok', 'Connected') : ts.status == 'logout' ? badge('warn', 'Not logged in') : badge('off', 'Stopped');
-		return card('vpn', 'Tailscale', b, h('div', { class: 'space-y-3' },
+		const c = card('vpn', 'Tailscale', b, h('div', {},
 			h('p', { class: 'text-sm opacity-80' }, running
 				? `This box is ${ts.ipv4} on ${ts.domain_name || 'your tailnet'}. ${online} of ${peers.length} other devices online.`
-				: 'Reach your home network from any device with Tailscale, without opening a port. Works behind CGNAT too.'),
+				: 'Connect without opening firewall ports (works behind CGNAT).'),
 			ts.health && h('p', { class: 'text-xs opacity-60' }, ts.health),
 			h('div', { class: 'card-actions justify-end' },
 				h('a', { href: '/cgi-bin/luci/admin/vpn/tailscale', class: 'btn btn-ghost btn-sm text-primary' }, 'More settings', icon('external', 'size-4')),
 				running ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: logout }, 'Log out')
 					: ts.status == 'logout' && h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: login }, 'Log in to Tailscale'))));
+		c.classList.add('lg:col-span-2');
+		return c;
 	},
 
 	async removePeer(sectionName, desc) {

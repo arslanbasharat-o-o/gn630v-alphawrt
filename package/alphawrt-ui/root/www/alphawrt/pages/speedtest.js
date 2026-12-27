@@ -7,16 +7,13 @@
  * In bridge mode the box has no internet of its own: the test goes out through
  * the main router (network.gnmgmt.gateway, as Pi-hole does).
  */
-import { h, icon, badge, card, choice, field, toast, redraw } from '../lib/ui.js';
+import { h, icon, badge, card, choice, field, toast, heading, gwError } from '../lib/ui.js';
 import { call, maybe, uci, NetError } from '../lib/rpc.js';
-import { save } from '../lib/apply.js';
+import { apply } from '../lib/apply.js';
 
 const PHASE = { select: 'Finding the closest server…', ping: 'Measuring ping…', download: 'Measuring download…', upload: 'Measuring upload…' };
 const fmt = (v, d = 0) => v == null || v < 0 ? '–' : v >= 100 ? Math.round(v) : v.toFixed(d);
 
-/* same check as Quick Setup's and the Pi-hole page's */
-const gwError = v => /^192\.168\.100\.(\d{1,3})$/.test(v) && +v.split('.')[3] > 1 && +v.split('.')[3] < 255 ? null
-	: 'Enter your router’s address on the 192.168.100.x network (2 to 254), for example 192.168.100.2.';
 /* what the box's CPU can do by itself (its own traffic isn't offloaded): about 460 Mbps on
  * the GN630V, 220 to 300 on a GN630E in bridge mode */
 const CPU_LIMIT = 200;
@@ -28,8 +25,7 @@ export default {
 		await Promise.all([ uci.load('alphawrt'), uci.load('network') ]);
 		const bridge = uci.get('alphawrt', 'setup', 'mode') == 'bridge', gw = uci.get('network', 'gnmgmt', 'gateway') || '';
 		const body = h('div');
-		main.append(h('h1', { class: 'text-2xl font-bold' }, 'Speed test'),
-			h('p', { class: 'text-sm opacity-70' }, 'Tests your internet line from this box against Speedtest.net servers, so Wi-Fi and your device don’t slow the result.'),
+		main.append(heading('Speed test'),
 			bridge ? h('div', { role: 'status', class: 'alert alert-soft alert-info items-start' }, icon('info', 'size-6 shrink-0'),
 				h('div', { class: 'text-sm' }, gw ? `In bridge mode the test goes through your router (${gw}), so a slow or busy router lowers the result.`
 					: 'In bridge mode your router has the internet connection, not this box. Enter your router’s address below to run the test through it.')) : '',
@@ -72,10 +68,8 @@ export default {
 			if (gwError(v)) return toast('warn', gwError(v));
 			if (v == gw) return;
 			btn.disabled = true;
-			const ok = await save([ [ 'set', 'network', 'gnmgmt', { gateway: v } ] ], { what: 'Saving your router’s address' }).catch(e => { toast('bad', e.message); return null; });
+			await apply([ [ 'set', 'network', 'gnmgmt', { gateway: v } ] ], 'Saved.', { what: 'Saving your router’s address' });
 			btn.disabled = false;
-			if (ok) return redraw();
-			if (ok === false) toast('warn', 'The box didn’t confirm the change, so it was undone.');
 		} }, 'Save');
 		return card('globe', 'Internet through your router', null, h('div', { class: 'space-y-4' }, f, h('div', { class: 'card-actions justify-end' }, btn)));
 	},
@@ -83,10 +77,10 @@ export default {
 	view(st, server, start, stop) {
 		const run = !!st.running, phase = run ? st.state : null;
 		const b = run ? badge('off', 'Running') : st.state == 'done' ? badge('ok', 'Done') : st.state == 'error' ? badge('bad', 'Failed') : null;
-		const cell = (key, label, value, unit) => h('div', { class: `rounded-box bg-base-200 p-4 ${phase == key ? 'text-primary' : ''}` },
-			h('div', { class: 'text-sm opacity-70' }, label),
-			h('div', { class: 'text-3xl font-bold tabular-nums' }, value),
-			h('div', { class: 'text-xs opacity-70' }, unit));
+		const cell = (key, label, value, unit) => h('div', { class: `aw-well p-4 ${phase == key ? 'text-primary' : ''}` },
+			h('div', { class: 'text-xs font-medium opacity-70' }, label),
+			h('div', { class: 'text-3xl font-semibold tabular-nums mt-1' }, value),
+			h('div', { class: 'text-xs opacity-60' }, unit));
 		const when = st.time && !run && st.state == 'done' ? ` · ${new Date(st.time * 1000).toLocaleString()}` : '';
 		return card('speed', 'Internet speed', b, h('div', { class: 'space-y-4' },
 			h('div', { class: 'grid grid-cols-2 gap-3 lg:grid-cols-4' },
@@ -101,9 +95,9 @@ export default {
 			st.server && h('p', { class: 'text-sm opacity-70' }, `Server: ${st.sponsor ? `${st.sponsor}, ${st.name}` : st.server}${when}`),
 			!run && st.state == 'done' && Math.max(st.download || 0, st.upload || 0) >= CPU_LIMIT
 				&& h('p', { class: 'text-sm opacity-70' }, 'Your line may be faster than this: the result is near what this box can test by itself.'),
-			!run && server,
-			h('div', { class: 'card-actions justify-end' }, run
-				? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: stop }, 'Stop')
-				: h('button', { type: 'button', class: 'btn btn-primary', onclick: start }, st.state == 'idle' ? 'Start test' : 'Test again'))));
+			h('div', { class: 'flex flex-wrap items-end justify-end gap-3 pt-1' },
+				!run && h('div', { class: 'flex-1' }, server),
+				run ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: stop }, 'Stop')
+					: h('button', { type: 'button', class: 'btn btn-primary sm:px-8', onclick: start }, st.state == 'idle' ? 'Start test' : 'Test again'))));
 	}
 };

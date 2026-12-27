@@ -10,13 +10,11 @@
  * speed (alphawrt.traffic: Wi-Fi per device, cabled per LAN port). Known ones
  * that are off (lib/online.js) come last and aren't counted.
  */
-import { h, icon, badge, field, toggle, modal, toast, redraw, fmtTime, portName } from '../lib/ui.js';
+import { h, icon, badge, alert, field, toggle, modal, heading, fmtTime, portName, BAND } from '../lib/ui.js';
 import { mbps } from '../lib/chart.js';
 import { call, maybe, uci, list, hintName, ip4Ok, onLan, lanIp, keptFor, cabled } from '../lib/rpc.js';
-import { online } from '../lib/online.js';
-import { save } from '../lib/apply.js';
-
-const BAND = { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' };
+import { online, devRates, busy } from '../lib/online.js';
+import { apply } from '../lib/apply.js';
 
 export default {
 	title: 'Devices',
@@ -25,12 +23,13 @@ export default {
 		await uci.load('network', 'wireless', 'dhcp', 'alphawrt', 'firewall');
 		/* where another box routes, it does the blocking: this one's rule sees routed traffic only */
 		const mode = uci.get('alphawrt', 'setup', 'mode'), bridge = mode == 'bridge', noBlock = bridge || mode == 'ap';
-		const head = h('h1', { class: 'text-2xl font-bold' }, 'Devices'), box = h('div');
-		main.append(head, box);
-		if (bridge)
-			main.append(h('p', { class: 'text-sm opacity-70' }, 'In bridge mode your devices are on your own router; only devices on this box’s other ports and Wi-Fi show here.'));
-		if (mode == 'ap')
-			main.append(h('p', { class: 'text-sm opacity-70' }, 'To block a device’s Internet or give it a fixed address, open the Devices page of the main box.'));
+		const head = heading('Devices'), box = h('div');
+		main.append(...[
+			head,
+			bridge && alert('off', 'Bridge mode', 'Only devices on this box’s ports and Wi-Fi appear here; manage others on your main router.'),
+			mode == 'ap' && alert('off', 'Access point mode', 'Manage internet blocking and fixed addresses on the main box.'),
+			box
+		].filter(Boolean));
 
 		const tick = async () => {
 			const [ leases, hints, wstatus, traffic, mesh, hb ] = await Promise.all([
@@ -42,11 +41,9 @@ export default {
 				mode == 'halfbridge' ? maybe('alphawrt', 'hb_clients', {}, null) : null
 			]);
 			/* live speed by MAC; a cabled device gets its port's speed when it is alone on it */
-			const rate = {}, port = {};
-			for (const c of traffic.wifi || []) rate[c.mac.toUpperCase()] = c.rate;
+			const rate = devRates(traffic, mesh), port = {};
 			for (const p of traffic.ports || [])
-				for (const m of p.macs) { if (/^lan/.test(p.port)) port[m.toUpperCase()] = p.port; if (p.macs.length == 1) rate[m.toUpperCase()] = p.rate; }
-			const busy = r => r && r[0] + r[1] >= 1e5 ? r[0] + r[1] : 0;
+				for (const m of p.macs) if (/^lan/.test(p.port)) port[m.toUpperCase()] = p.port;
 			/* not the mesh backhaul: its stations are other access points' radios, not devices */
 			const radioOf = {};
 			for (const [ radio, r ] of Object.entries(wstatus))
@@ -55,13 +52,9 @@ export default {
 			await Promise.all(Object.keys(radioOf).map(dev => maybe('iwinfo', 'assoclist', { device: dev }).then(r => {
 				for (const a of r.results || []) wifi[a.mac.toUpperCase()] = { ...a, band: BAND[uci.get('wireless', radioOf[dev], 'band')] || '' };
 			})));
-			/* Wi-Fi devices on mesh access points, as the access points report them */
 			for (const a of mesh.aps || []) if (a.online)
-				for (const c of a.clients || []) {
-					const m = c.mac.toUpperCase();
-					wifi[m] ??= { signal: c.signal, band: BAND[c.band] || '', ap: a.name || 'an access point' };
-					rate[m] ??= c.rate;
-				}
+				for (const c of a.clients || [])
+					wifi[c.mac.toUpperCase()] ??= { signal: c.signal, band: BAND[c.band] || '', ap: a.name || 'an access point' };
 
 			/* one row per MAC: leases first, then Wi-Fi and cabled devices with a fixed
 			 * address. An access point's cable has the whole network behind it: Wi-Fi only */
@@ -79,7 +72,7 @@ export default {
 			head.replaceChildren('Devices ', h('span', { class: 'badge badge-neutral badge-soft align-middle' }, devs.filter(d => d.on).length));
 			box.replaceChildren(!devs.length ? h('p', { class: 'opacity-70' }, 'No devices connected.')
 				: h('ul', { class: 'card bg-base-100 border border-base-300 divide-y divide-base-300' }, devs.map(d =>
-					h('li', {}, h('button', { type: 'button', class: 'w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-base-200 rounded-box',
+					h('li', {}, h('button', { type: 'button', class: 'w-full flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-base-200',
 						onclick: () => this.rename(d, named[d.mac], noBlock, mode == 'ap') },
 						h('span', { class: `grid place-items-center size-9 shrink-0 rounded-full bg-base-200 ${d.blocked ? 'text-error' : d.on ? 'text-primary' : 'opacity-50'}` }, icon(d.blocked ? 'block' : d.w ? 'wifi' : 'cable')),
 						h('span', { class: 'flex-1 min-w-0' },
@@ -88,7 +81,7 @@ export default {
 							h('span', { class: 'block text-sm opacity-70 truncate' }, !d.on ? 'Not connected' : d.w
 								? `Wi-Fi ${d.w.band}${d.w.ap ? ` on ${d.w.ap}` : ''}${d.w.signal != null ? ` · ${d.w.signal} dBm` : ''}${d.w.connected_time ? ` · ${fmtTime(d.w.connected_time)}` : ''}`
 								: d.port ? `Cable · ${portName(d.port)}` : 'Cable or other')),
-						h('span', { class: 'flex flex-col items-end text-sm tabular-nums whitespace-nowrap' },
+						h('span', { class: 'aw-dev-row text-sm tabular-nums whitespace-nowrap' },
 							busy(d.rate) > 0 && h('span', {}, h('span', { class: 'text-primary font-medium' }, '↓ ', mbps(d.rate[0])), h('span', { class: 'opacity-70 ml-2' }, '↑ ', mbps(d.rate[1]))),
 							h('span', { class: 'opacity-60 text-xs' }, d.ip || '')))))));
 		};
@@ -143,9 +136,6 @@ export default {
 			done.push(block.input.checked ? `${name || 'The device'} is blocked.` : `${name || 'The device'} is unblocked.`);
 		}
 		if (!ops.length) return;
-		const r = await save(ops, { what: 'Saving' }).catch(e => { toast('bad', e.message); return null; });
-		if (r === false) toast('warn', 'The box didn’t confirm the change, so it was undone.');
-		else if (r) toast('ok', done.join(' '));
-		redraw();
+		await apply(ops, done.join(' '), { what: 'Saving' });
 	}
 };

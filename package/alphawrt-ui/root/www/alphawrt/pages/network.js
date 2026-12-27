@@ -7,9 +7,9 @@
  * names, port forwards and a dynamic DNS name. Moved here from Devices, System and
  * Home lab.
  */
-import { h, icon, card, badge, field, choice, toggle, modal, busy, toast, redraw, fmtTime, more } from '../lib/ui.js';
+import { h, icon, card, badge, field, choice, toggle, modal, busy, toast, redraw, heading, fmtTime, more } from '../lib/ui.js';
 import { uci, list, call, maybe, hintName, natted, routerInFront, ip4Ok, onLan, lanIp, ipOk, keptFor, hostOk, ddnsStatus } from '../lib/rpc.js';
-import { save } from '../lib/apply.js';
+import { save, apply, UNDONE } from '../lib/apply.js';
 
 const net3 = ip => ip.split('.').slice(0, 3).join('.');
 const DNS = [ [ 'encrypted', 'Encrypted (recommended)' ], [ 'isp', 'Internet provider’s (e.g. TM Unifi)' ], [ 'custom', 'Other servers' ] ];
@@ -55,14 +55,16 @@ export default {
 		const hints = share?.sharers?.length ? await maybe('luci-rpc', 'getHostHints') : {};
 		const wanIp = ifaces.find(i => i.interface == 'wan')?.['ipv4-address']?.[0]?.address;
 		const fold = more('network');
-		fold.body.append(...[ this.ipv6(bridge, ifaces), this.names(bridge), this.sharing(share, hints) ].filter(Boolean));
-		main.append(h('h1', { class: 'text-2xl font-bold' }, 'Network'),
-			h('div', { class: 'grid gap-4 lg:grid-cols-2 items-start' },
-				this.lan(),
-				this.login(bridge),
-				this.dns(),
-				this.forwards(bridge, flood, wanIp),
-				this.ddns(ddns, wanIp) || ''),
+		const extraCards = [ this.ipv6(bridge, ifaces), this.names(bridge), this.sharing(share, hints) ].filter(Boolean);
+		if (extraCards.length % 2 == 1) extraCards[extraCards.length - 1].classList.add('lg:col-span-2');
+		fold.body.append(...extraCards);
+		const dyn = this.ddns(ddns, wanIp);
+		if (dyn) dyn.classList.add('lg:col-span-2');
+		main.append(heading('Network'),
+			h('div', { class: 'grid gap-4 lg:grid-cols-2' },
+				this.login(bridge), this.lan(),
+				this.dns(), this.forwards(bridge, flood, wanIp),
+				dyn || ''),
 			fold.body.children.length ? fold : '');
 	},
 
@@ -114,9 +116,12 @@ export default {
 		const start = +(uci.get('dhcp', 'lan', 'start') || 100), limit = +(uci.get('dhcp', 'lan', 'limit') || 150);
 		const ip = field('This box’s address', { value: cur, placeholder: '192.168.1.1',
 			hint: 'Your devices reach the box and the internet through this address.' });
-		const first = field('First address', { type: 'number', value: start }), last = field('Last address', { type: 'number', value: start + limit - 1 });
-		const pre = h('span', { class: 'text-sm opacity-70 pb-3' });
-		const showPre = () => { pre.textContent = ip4Ok(ip.input.value.trim()) ? `${net3(ip.input.value.trim())}.` : ''; };
+		const first = field('First address', { type: 'number', value: start, prefix: '' }),
+		      last = field('Last address', { type: 'number', value: start + limit - 1, prefix: '' });
+		const showPre = () => {
+			const p = ip4Ok(ip.input.value.trim()) ? `${net3(ip.input.value.trim())}.` : '';
+			first.pre.textContent = last.pre.textContent = p;
+		};
 		ip.input.addEventListener('input', showPre);
 		showPre();
 
@@ -151,7 +156,7 @@ export default {
 			}
 			/* a browser on the old address can never confirm a move, so no rollback for it */
 			const ok = await save(ops, moved ? { rollback: false, what: 'Changing the address' } : { what: 'Saving' }).catch(e => { toast('bad', e.message); return null; });
-			if (!ok) return ok === false && toast('warn', 'The box didn’t confirm the change, so it was undone.');
+			if (!ok) return ok === false && toast('warn', UNDONE);
 			if (!moved) { toast('ok', 'Saved.'); return redraw(); }
 			busy('Moving to the new address', `Opening http://${addr}/ in a few seconds…`);
 			setTimeout(() => { location.href = `${location.protocol}//${addr}/`; }, 8000);
@@ -159,9 +164,9 @@ export default {
 
 		return card('home', 'Local network', null, h('div', {},
 			ip,
-			h('p', { class: 'text-sm font-medium mt-3' }, 'Addresses given to devices (DHCP)'),
-			h('div', { class: 'flex items-end gap-2' }, pre, first, h('span', { class: 'pb-3' }, 'to'), last),
-			h('div', { class: 'card-actions justify-end mt-3' }, h('button', { class: 'btn btn-primary btn-sm', onclick: go }, 'Save'))));
+			h('p', { class: 'text-xs font-medium opacity-75 mt-2 mb-1' }, 'DHCP range'),
+			h('div', { class: 'grid grid-cols-2 gap-3' }, first, last),
+			h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-primary btn-sm', onclick: go }, 'Save'))));
 	},
 
 	/* the provider's PPPoE login (network.wan username/password); other connection types are set in Quick Setup */
@@ -169,10 +174,9 @@ export default {
 		if (bridge) return card('key', 'Internet login', null, ROUTER_ONLY());
 		if (uci.get('network', 'wan', 'proto') != 'pppoe')
 			return card('key', 'Internet login', null, h('div', {},
-				h('p', { class: 'text-sm opacity-70' }, 'This connection doesn’t use a login (it isn’t PPPoE). To change the connection type, run Quick Setup.'),
-				h('div', { class: 'card-actions justify-end mt-3' }, h('a', { href: '#/setup', class: 'btn btn-ghost btn-sm text-primary' }, 'Open Quick Setup', icon('chevron', 'size-4')))));
-		const user = field('Username', { value: uci.get('network', 'wan', 'username') || '', placeholder: 'e.g. name@unifi', autocomplete: 'off',
-			hint: 'From your provider’s welcome email or self-care portal.' });
+				h('p', { class: 'text-sm opacity-70' }, 'Not needed for this connection type.'),
+				h('div', { class: 'card-actions justify-end' }, h('a', { href: '#/setup', class: 'btn btn-ghost btn-sm text-primary' }, 'Open Quick Setup', icon('chevron', 'size-4')))));
+		const user = field('Username', { value: uci.get('network', 'wan', 'username') || '', placeholder: 'e.g. name@unifi', autocomplete: 'off' });
 		const pass = field('Password', { password: true, value: uci.get('network', 'wan', 'password') || '', autocomplete: 'new-password' });
 		const go = async () => {
 			const u = user.input.value.trim(), p = pass.input.value;
@@ -180,12 +184,11 @@ export default {
 			if (!p) return toast('warn', 'Enter the password your provider gave you.');
 			if (!await modal('Change the internet login?', h('p', { class: 'text-sm' }, 'The internet drops for a few seconds while the box logs in again. If the login is wrong, the internet stays down until you fix it here.'),
 				[ [ 'Cancel', 'btn-ghost', false ], [ 'Save and reconnect', 'btn-primary', true ] ])) return;
-			await this.apply([ [ 'set', 'network', 'wan', { username: u, password: p } ] ], 'Internet login saved. Reconnecting…');
+			await apply([ [ 'set', 'network', 'wan', { username: u, password: p } ] ], 'Internet login saved. Reconnecting…');
 		};
 		return card('key', 'Internet login', null, h('div', {},
-			h('p', { class: 'text-sm opacity-80' }, 'Your PPPoE username and password from the internet provider.'),
 			user, pass,
-			h('div', { class: 'card-actions justify-end mt-3' }, h('button', { class: 'btn btn-primary btn-sm', onclick: go }, 'Save'))));
+			h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-primary btn-sm', onclick: go }, 'Save'))));
 	},
 
 	/* dnsmasq serves the LAN either way (Pi-hole, when on, asks dnsmasq); only where dnsmasq forwards changes */
@@ -213,9 +216,8 @@ export default {
 			if (ok) redraw();
 		};
 		return card('globe', 'DNS', null, h('div', {},
-			h('p', { class: 'text-sm opacity-80' }, 'Encrypted uses Google, with Cloudflare as backup. Ad blocking is on the Pi-hole page.'),
 			sel, own,
-			h('div', { class: 'card-actions justify-end mt-3' }, h('button', { class: 'btn btn-primary btn-sm', onclick: go }, 'Save'))));
+			h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-primary btn-sm', onclick: go }, 'Save'))));
 	},
 
 	/*
@@ -253,7 +255,7 @@ export default {
 			/* no IPv6 outside: AAAA answers only point devices at addresses they can't reach */
 			const dm = uci.get('dhcp', '@dnsmasq[0]');
 			if (dm) ops.push(wan.input.checked ? [ 'unset', 'dhcp', dm['.name'], 'filter_aaaa' ] : [ 'set', 'dhcp', dm['.name'], { filter_aaaa: '1' } ]);
-			await this.apply(ops, 'IPv6 saved.');
+			await apply(ops, 'IPv6 saved.');
 		};
 		return card('globe', 'IPv6', null, h('div', {},
 			now && h('p', { class: 'text-sm opacity-80 mb-2' }, now),
@@ -291,7 +293,7 @@ export default {
 					ops.push(host ? [ 'set', 'dhcp', host['.name'], { ip: v.dest_ip } ] : [ 'add', 'dhcp', 'host', { ...(name && { name }), mac, ip: v.dest_ip } ]);
 				else note = ' The device’s address can still change: set a fixed one on the Devices page.';
 			}
-			await this.apply(ops, 'Port forward added.' + note);
+			await apply(ops, 'Port forward added.' + note);
 		};
 		return card('globe', 'Port forwards', null, h('div', { class: 'space-y-3' },
 			!wanIp ? h('p', { class: 'text-sm opacity-70' }, 'Needs a public IPv4 address from your provider.')
@@ -300,8 +302,8 @@ export default {
 				: `Port forwards can’t work on this line now: your provider gave this box ${wanIp}, which can’t be reached from the internet (CGNAT). Ask your provider for a public IP address.`)
 			: h('p', { class: 'text-sm opacity-70' }, `Your public address is ${wanIp}.`),
 			this.listOf(fwds, r => `${r.name || 'Forward'}`, r => `${(list(r.proto).join('+') || 'tcp+udp').toUpperCase()} ${r.src_dport} → ${r.dest_ip}:${r.dest_port || r.src_dport}`, 'firewall', 'port forward'),
-			h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-sm btn-primary', onclick: add }, 'Add')),
-			this.flood(flood)));
+			this.flood(flood),
+			h('div', { class: 'card-actions justify-end' }, h('button', { class: 'btn btn-sm btn-primary', onclick: add }, 'Add'))));
 	},
 
 	/*
@@ -319,7 +321,8 @@ export default {
 		const zone = field('Your domain at Cloudflare', { value: st.zone, placeholder: 'example.com' });
 		const name = field('Name', { value: st.name }), user = field('Dynu username', { value: st.username });
 		const secret = field('Token or password', { password: true, autocomplete: 'new-password', maxlength: 128 });
-		const form = h('div', {}, prov, how, zone, name, user, secret);
+		const form = h('div', { class: 'grid gap-x-4 sm:grid-cols-2' }, prov, zone, name, user, secret,
+			h('div', { class: 'sm:col-span-2' }, how));
 		const kept = () => st.secret && prov.input.value == st.provider;
 		const show = () => {
 			const p = prov.input.value;
@@ -419,10 +422,9 @@ export default {
 		});
 		return h('div', { class: 'space-y-2 border-t border-base-300 pt-4' },
 			h('div', { class: 'flex items-center gap-2' }, h('span', { class: 'font-medium flex-1' }, 'Flood protection'), badge(level, word)),
-			h('p', { class: 'text-sm opacity-80' }, text),
-			st.answered > 0 && h('p', { class: 'text-sm opacity-70' }, `Since the box started: ${n(st.answered)} connection attempts answered, ${n(st.completed)} completed by real clients.`),
+			st.answered > 0 && h('p', { class: 'text-sm opacity-70' }, `Since boot: ${n(st.answered)} answered, ${n(st.completed)} completed.`),
 			mode,
-			h('p', { class: 'text-sm opacity-70' }, 'Automatic starts within a second of a flood. Always on skips hardware offload, so downloads can be a little slower.'));
+			h('p', { class: 'text-xs opacity-70' }, text));
 	},
 
 	names(bridge) {
@@ -434,7 +436,7 @@ export default {
 			const n = name.input.value.trim().toLowerCase().replace(/\.lan$/, '');
 			if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(n)) return toast('warn', 'Use letters, digits and dashes.');
 			if (!ip4Ok(ip.input.value.trim())) return toast('warn', 'Enter an address like 192.168.1.20.');
-			await this.apply([ [ 'add', 'dhcp', 'domain', { name: n, ip: ip.input.value.trim() } ] ], `${n}.lan added.`);
+			await apply([ [ 'add', 'dhcp', 'domain', { name: n, ip: ip.input.value.trim() } ] ], `${n}.lan added.`);
 		};
 		return card('devices', 'Local names', null, h('div', { class: 'space-y-3' },
 			this.listOf(list, d => `${d.name}.lan`, d => d.ip, 'dhcp', 'local name'),
@@ -455,14 +457,7 @@ export default {
 		return h('ul', { class: 'divide-y divide-base-300' }, sections.map(s => h('li', { class: 'flex items-center gap-3 py-2' },
 			h('span', { class: 'flex-1 min-w-0' }, h('span', { class: 'block font-medium truncate' }, title(s)), h('span', { class: 'block text-sm opacity-70 truncate' }, sub(s))),
 			h('button', { class: 'btn btn-ghost btn-xs', onclick: async () => {
-				if (await modal(`Remove this ${what}?`, null, [ [ 'Cancel', 'btn-ghost', false ], [ 'Remove', 'btn-error', true ] ])) this.apply([ [ 'remove', config, s['.name'] ] ], 'Removed.');
+				if (await modal(`Remove this ${what}?`, null, [ [ 'Cancel', 'btn-ghost', false ], [ 'Remove', 'btn-error', true ] ])) apply([ [ 'remove', config, s['.name'] ] ], 'Removed.');
 			} }, 'Remove'))));
-	},
-
-	async apply(ops, done) {
-		const ok = await save(ops).catch(e => { toast('bad', e.message); return null; });
-		if (ok == null) return;   // nothing was saved: keep what was typed
-		toast(ok ? 'ok' : 'warn', ok ? done : 'The box didn’t confirm the change, so it was undone.');
-		redraw();
 	}
 };

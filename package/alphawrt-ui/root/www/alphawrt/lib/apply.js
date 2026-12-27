@@ -11,7 +11,7 @@
  * Limit: it confirms after 2 s, so a port that goes later isn't undone.
  */
 import { call, maybe, limit, sessionId, AuthError, NetError } from './rpc.js';
-import { busy, toast } from './ui.js';
+import { busy, toast, redraw } from './ui.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* a request caught by the restart of the box's network can hang for minutes */
@@ -170,6 +170,16 @@ export async function save(ops, { rollback = true, timeout = 30, what = 'Saving 
 		return !!ok;
 	}
 	finally { b.close(); }
+}
+
+export const UNDONE = 'The box didn’t confirm the change, so it was undone.';
+
+/* save with standard error/undo toast and redraw */
+export async function apply(ops, done, opts) {
+	const ok = await save(ops, opts).catch(e => { toast('bad', e.message); return null; });
+	if (ok != null) toast(ok ? 'ok' : 'warn', ok ? done : UNDONE);
+	if (ok) redraw();
+	return ok;
 }
 
 /* the box was asked to restart, or to install firmware or a backup: wait for it, then
